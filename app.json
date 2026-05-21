@@ -1,0 +1,33 @@
+{
+  "expo": {
+    "name": "PASITA",
+    "slug": "pasita",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "scheme": "pasita",
+    "userInterfaceStyle": "dark",
+    "newArchEnabled": true,
+    "ios": {
+      "supportsTablet": true
+    },
+    "android": {
+      "edgeToEdgeEnabled": true
+    },
+    "web": {
+      "output": "single"
+    },
+    "plugins": [
+      "expo-router"
+    ],
+    "experiments": {
+      "typedRoutes": true,
+      "reactCompiler": true
+    },
+    "extra": {
+      "router": {},
+      "eas": {
+        "projectId": "0e09d669-8cb2-4abc-80eb-5a64833cddb2"
+      }
+    }
+  }
+}
