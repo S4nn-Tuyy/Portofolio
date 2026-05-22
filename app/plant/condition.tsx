@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity, TextInput, Alert, ActivityIndicator, Image } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, TouchableOpacity, TextInput, Alert, ActivityIndicator, Image, Platform } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import * as ImagePicker from 'expo-image-picker';
 import { usePlants } from '../../context/PlantContext';
@@ -23,6 +23,7 @@ export default function ConditionScreen() {
   const [imageUri, setImageUri] = useState<string | null>(null);
   const [isAnalyzing, setIsAnalyzing] = useState(false);
   const [aiResult, setAiResult] = useState<AIAnalysisResult | null>(null);
+  const [isSaving, setIsSaving] = useState(false);
 
   if (!plant) {
     return (
@@ -74,24 +75,44 @@ export default function ConditionScreen() {
     if (!leafColor) { Alert.alert('Error', 'Pilih warna daun'); return; }
     if (!generalCondition) { Alert.alert('Error', 'Pilih kondisi umum'); return; }
 
-    const aiAnalysis = aiResult || simulateAIAnalysis(leafColor, generalCondition);
-    const newStatus = determineStatus(leafColor, generalCondition);
+    try {
+      setIsSaving(true);
+      const aiAnalysis = aiResult || simulateAIAnalysis(leafColor, generalCondition);
+      const newStatus = determineStatus(leafColor, generalCondition);
 
-    await addCondition(plantId!, {
-      height: height ? parseFloat(height) : undefined,
-      leafColor,
-      generalCondition,
-      notes,
-      aiAnalysis,
-      photoUri: imageUri || undefined,
-    });
-    await updatePlant(plantId!, { status: newStatus });
+      await addCondition(plantId!, {
+        height: height ? parseFloat(height) : undefined,
+        leafColor,
+        generalCondition,
+        notes,
+        aiAnalysis,
+        photoUri: imageUri || undefined,
+      });
+      await updatePlant(plantId!, { status: newStatus });
 
-    Alert.alert(
-      '✅ Data Tersimpan',
-      `Status tanaman: ${newStatus.toUpperCase()}\n\n${aiAnalysis.condition}`,
-      [{ text: 'OK', onPress: () => router.back() }]
-    );
+      if (Platform.OS === 'web') {
+        alert(`✅ Data Tersimpan\n\nStatus tanaman: ${newStatus.toUpperCase()}\n\n${aiAnalysis.condition}`);
+        router.back();
+      } else {
+        Alert.alert(
+          '✅ Data Tersimpan',
+          `Status tanaman: ${newStatus.toUpperCase()}\n\n${aiAnalysis.condition}`,
+          [{ text: 'OK', onPress: () => router.back() }]
+        );
+      }
+    } catch (error) {
+      console.error('Error saving condition:', error);
+      if (Platform.OS === 'web') {
+        alert('Gagal Menyimpan ⚠️\n\nTerjadi kesalahan koneksi saat menyimpan data ke database. Silakan coba lagi.');
+      } else {
+        Alert.alert(
+          'Gagal Menyimpan ⚠️',
+          'Terjadi kesalahan koneksi saat menyimpan data ke database. Silakan coba lagi.'
+        );
+      }
+    } finally {
+      setIsSaving(false);
+    }
   };
 
   return (
@@ -102,14 +123,14 @@ export default function ConditionScreen() {
           <Ionicons name="chevron-back" size={24} color="#334145" />
         </TouchableOpacity>
         
-        <Text style={styles.headerTitle}>Analisis</Text>
+        <Text style={styles.headerTitle}>Input Kondisi</Text>
         
         <View style={styles.headerRight}>
-          <TouchableOpacity style={styles.headerIconBtn}>
+          <TouchableOpacity 
+            onPress={() => router.push({ pathname: '/plant/history', params: { plantId: plant.id } })}
+            style={styles.headerIconBtn}
+          >
              <Ionicons name="document-text-outline" size={24} color="#334145" />
-          </TouchableOpacity>
-          <TouchableOpacity onPress={() => router.back()} style={styles.headerIconBtn}>
-            <Ionicons name="chevron-forward" size={24} color="#334145" />
           </TouchableOpacity>
         </View>
       </View>
@@ -136,10 +157,25 @@ export default function ConditionScreen() {
           ) : (
             <View style={styles.uploadPlaceholder}>
               <Ionicons name="cloud-upload-outline" size={32} color="#587C71" style={{ marginBottom: 8 }} />
-              <Text style={styles.uploadText}>Unggah gambar</Text>
+              <Text style={styles.uploadText}>Ambil Foto / Unggah Gambar Daun</Text>
             </View>
           )}
         </TouchableOpacity>
+
+        {/* 📸 Photo Tips for Amateurs */}
+        {!imageUri && (
+          <View style={styles.photoTipsCard}>
+            <View style={styles.photoTipsHeader}>
+              <Ionicons name="camera" size={16} color="#587C71" style={{ marginRight: 6 }} />
+              <Text style={styles.photoTipsTitle}>Tips Foto Daun (Untuk Hasil AI Akurat):</Text>
+            </View>
+            <View style={styles.photoTipsBody}>
+              <Text style={styles.photoTipsText}>1. 🔍 <Text style={{ fontWeight: '700' }}>Dekat & Jelas:</Text> Ambil foto daun secara dekat (close-up).</Text>
+              <Text style={styles.photoTipsText}>2. 💡 <Text style={{ fontWeight: '700' }}>Pencahayaan Terang:</Text> Hindari bayangan gelap atau buram.</Text>
+              <Text style={styles.photoTipsText}>3. 🎯 <Text style={{ fontWeight: '700' }}>Satu Fokus:</Text> Pastikan kamera fokus ke daun yang bermasalah.</Text>
+            </View>
+          </View>
+        )}
 
         {/* AI Results nicely styled below the image if done */}
         {aiResult && !isAnalyzing && (
@@ -224,8 +260,16 @@ export default function ConditionScreen() {
           numberOfLines={4} 
         />
 
-        <TouchableOpacity style={styles.submitBtn} onPress={handleSave}>
-          <Text style={styles.submitBtnText}>Mulai analisis</Text>
+        <TouchableOpacity 
+          style={[styles.submitBtn, isSaving && { opacity: 0.7 }]} 
+          onPress={handleSave}
+          disabled={isSaving}
+        >
+          {isSaving ? (
+            <ActivityIndicator size="small" color="#FFFFFF" />
+          ) : (
+            <Text style={styles.submitBtnText}>Simpan Hasil</Text>
+          )}
         </TouchableOpacity>
 
         <View style={{ height: 60 }} />
@@ -270,8 +314,11 @@ const styles = StyleSheet.create({
   uploadBox: {
     width: '100%',
     height: 160,
-    backgroundColor: '#9FB8C6',
+    backgroundColor: '#E8EFE3',
     borderRadius: 16,
+    borderWidth: 2,
+    borderColor: '#A4B8A9',
+    borderStyle: 'dashed',
     overflow: 'hidden',
     marginBottom: 24,
   },
@@ -427,12 +474,12 @@ const styles = StyleSheet.create({
   },
   
   submitBtn: {
-    backgroundColor: '#9FB8C6',
+    backgroundColor: '#587C71',
     borderRadius: 24,
     paddingVertical: 16,
     alignItems: 'center',
     marginTop: 32,
-    shadowColor: '#000',
+    shadowColor: '#587C71',
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.1,
     shadowRadius: 8,
@@ -442,5 +489,33 @@ const styles = StyleSheet.create({
     color: '#FFFFFF',
     fontSize: 16,
     fontWeight: '700',
+  },
+
+  // Photo Tips Card Style
+  photoTipsCard: {
+    backgroundColor: '#F0F5F2',
+    borderWidth: 1,
+    borderColor: '#DCE3D4',
+    borderRadius: 16,
+    padding: 16,
+    marginBottom: 24,
+  },
+  photoTipsHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginBottom: 8,
+  },
+  photoTipsTitle: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#334145',
+  },
+  photoTipsBody: {
+    gap: 4,
+  },
+  photoTipsText: {
+    fontSize: 11,
+    color: '#6A7B73',
+    lineHeight: 16,
   },
 });

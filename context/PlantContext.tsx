@@ -6,10 +6,11 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 interface PlantContextType {
   plants: Plant[];
   loading: boolean;
-  addPlant: (plant: Omit<Plant, 'id' | 'conditions' | 'status'>) => Promise<void>;
+  addPlant: (plant: Omit<Plant, 'id' | 'conditions' | 'status'>) => Promise<string | undefined>;
   updatePlant: (id: string, updates: Partial<Plant>) => Promise<void>;
   deletePlant: (id: string) => Promise<void>;
   addCondition: (plantId: string, condition: Omit<PlantCondition, 'id' | 'date'>) => Promise<void>;
+  deleteCondition: (plantId: string, conditionId: string) => Promise<void>;
   getPlant: (id: string) => Plant | undefined;
   completedReminders: string[];
   toggleReminder: (reminderId: string) => Promise<void>;
@@ -54,6 +55,8 @@ export function PlantProvider({ children }: { children: ReactNode }) {
           photoUri: p.photo_uri,
           conditions: p.conditions || [],
           status: p.status || 'normal',
+          harvestWeight: p.harvest_weight,
+          harvestDate: p.harvest_date,
         }));
         setPlants(formattedPlants);
       }
@@ -76,14 +79,14 @@ export function PlantProvider({ children }: { children: ReactNode }) {
 
   const addPlant = async (plantData: Omit<Plant, 'id' | 'conditions' | 'status'>) => {
     // Format data for database (snake_case)
-    const newDbPlant = {
+    const newDbPlant: any = {
       name: plantData.name,
       type_id: plantData.typeId,
       method_id: plantData.methodId,
       planted_date: plantData.plantedDate,
       notes: plantData.notes,
       photo_uri: plantData.photoUri,
-      conditions: [], // Store as JSONB in Supabase
+      conditions: [],
       status: 'normal',
     };
 
@@ -98,7 +101,6 @@ export function PlantProvider({ children }: { children: ReactNode }) {
       throw error;
     }
 
-    // Add to local state
     if (data) {
       const newPlant: Plant = {
         id: data.id,
@@ -110,9 +112,14 @@ export function PlantProvider({ children }: { children: ReactNode }) {
         photoUri: data.photo_uri,
         conditions: data.conditions || [],
         status: data.status || 'normal',
+        harvestWeight: data.harvest_weight,
+        harvestDate: data.harvest_date,
       };
       setPlants(prev => [newPlant, ...prev]);
+      return newPlant.id;
     }
+    
+    return undefined;
   };
 
   const updatePlant = async (id: string, updates: Partial<Plant>) => {
@@ -126,32 +133,43 @@ export function PlantProvider({ children }: { children: ReactNode }) {
     if (updates.photoUri !== undefined) dbUpdates.photo_uri = updates.photoUri;
     if (updates.conditions !== undefined) dbUpdates.conditions = updates.conditions;
     if (updates.status !== undefined) dbUpdates.status = updates.status;
+    if (updates.harvestWeight !== undefined) dbUpdates.harvest_weight = updates.harvestWeight;
+    if (updates.harvestDate !== undefined) dbUpdates.harvest_date = updates.harvestDate;
 
-    const { error } = await supabase
-      .from('plants')
-      .update(dbUpdates)
-      .eq('id', id);
-
-    if (error) {
-      console.error('Error updating plant in Supabase:', error);
-      throw error;
-    }
-
+    // Optimistic Update: Update local state instantly!
     setPlants(plants.map(p => p.id === id ? { ...p, ...updates } : p));
+
+    // Update to Supabase in background
+    try {
+      const { error } = await supabase
+        .from('plants')
+        .update(dbUpdates)
+        .eq('id', id);
+
+      if (error) {
+        console.warn('Background Supabase update error (updatePlant):', error);
+      }
+    } catch (e) {
+      console.warn('Supabase offline/network error (updatePlant):', e);
+    }
   };
 
   const deletePlant = async (id: string) => {
-    const { error } = await supabase
-      .from('plants')
-      .delete()
-      .eq('id', id);
-
-    if (error) {
-      console.error('Error deleting plant from Supabase:', error);
-      throw error;
-    }
-
+    // Optimistic Update: Update local state instantly!
     setPlants(plants.filter(p => p.id !== id));
+
+    try {
+      const { error } = await supabase
+        .from('plants')
+        .delete()
+        .eq('id', id);
+
+      if (error) {
+        console.warn('Background Supabase delete error:', error);
+      }
+    } catch (e) {
+      console.warn('Supabase offline/network error (deletePlant):', e);
+    }
   };
 
   const addCondition = async (plantId: string, conditionData: Omit<PlantCondition, 'id' | 'date'>) => {
@@ -174,18 +192,52 @@ export function PlantProvider({ children }: { children: ReactNode }) {
 
     const updatedConditions = [...plant.conditions, newCondition];
 
-    // Update to Supabase
-    const { error } = await supabase
-      .from('plants')
-      .update({
-        conditions: updatedConditions,
-        status: newStatus
-      })
-      .eq('id', plantId);
+    // Optimistic Update: Update local state instantly!
+    setPlants(plants.map(p => {
+      if (p.id === plantId) {
+        return {
+          ...p,
+          conditions: updatedConditions,
+          status: newStatus,
+        };
+      }
+      return p;
+    }));
 
-    if (error) {
-      console.error('Error adding condition to Supabase:', error);
-      throw error;
+    // Update to Supabase in background
+    try {
+      const { error } = await supabase
+        .from('plants')
+        .update({
+          conditions: updatedConditions,
+          status: newStatus
+        })
+        .eq('id', plantId);
+
+      if (error) {
+        console.warn('Background Supabase update error (addCondition):', error);
+      }
+    } catch (e) {
+      console.warn('Supabase offline/network error (addCondition):', e);
+    }
+  };
+
+  const deleteCondition = async (plantId: string, conditionId: string) => {
+    const plant = getPlant(plantId);
+    if (!plant) return;
+
+    const updatedConditions = plant.conditions.filter(c => c.id !== conditionId);
+
+    let newStatus = 'normal' as Plant['status'];
+    if (updatedConditions.length > 0) {
+      const latest = updatedConditions[updatedConditions.length - 1];
+      newStatus = latest.aiAnalysis
+        ? (latest.leafColor === 'green' || latest.leafColor === 'light_green'
+          ? 'normal'
+          : latest.leafColor === 'brown' || latest.leafColor === 'black_spots'
+            ? 'critical'
+            : 'warning') as Plant['status']
+        : plant.status;
     }
 
     setPlants(plants.map(p => {
@@ -198,6 +250,22 @@ export function PlantProvider({ children }: { children: ReactNode }) {
       }
       return p;
     }));
+
+    try {
+      const { error } = await supabase
+        .from('plants')
+        .update({
+          conditions: updatedConditions,
+          status: newStatus
+        })
+        .eq('id', plantId);
+
+      if (error) {
+        console.warn('Background Supabase update error (deleteCondition):', error);
+      }
+    } catch (e) {
+      console.warn('Supabase offline/network error (deleteCondition):', e);
+    }
   };
 
   const getPlant = (id: string) => {
@@ -227,6 +295,7 @@ export function PlantProvider({ children }: { children: ReactNode }) {
       updatePlant,
       deletePlant,
       addCondition,
+      deleteCondition,
       getPlant,
       completedReminders,
       toggleReminder,

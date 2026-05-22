@@ -3,13 +3,16 @@ import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
 import { COLORS } from '../constants/hydroponics';
 import { Reminder, formatDateShort } from '../utils/plantHelpers';
 
+import { Ionicons } from '@expo/vector-icons';
+
 interface ReminderItemProps {
   reminder: Reminder;
   completed: boolean;
   onToggle: () => void;
+  onShowInfo?: () => void;
 }
 
-export default function ReminderItem({ reminder, completed, onToggle }: ReminderItemProps) {
+export default function ReminderItem({ reminder, completed, onToggle, onShowInfo }: ReminderItemProps) {
   const dueDate = new Date(reminder.dueDate);
   const today = new Date();
   today.setHours(0, 0, 0, 0);
@@ -41,12 +44,20 @@ export default function ReminderItem({ reminder, completed, onToggle }: Reminder
 
       {/* Info */}
       <View style={styles.info}>
-        <Text style={[
-          styles.task,
-          completed && styles.completedText,
-        ]}>
-          {reminder.task}
-        </Text>
+        <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 2 }}>
+          <Text style={[
+            styles.task,
+            completed && styles.completedText,
+            { marginBottom: 0 }
+          ]}>
+            {reminder.task}
+          </Text>
+          {onShowInfo && (
+            <TouchableOpacity onPress={onShowInfo} style={{ paddingHorizontal: 6 }}>
+              <Ionicons name="information-circle-outline" size={16} color={COLORS.textMuted} />
+            </TouchableOpacity>
+          )}
+        </View>
         <Text style={styles.plantName}>{reminder.plantName}</Text>
       </View>
 

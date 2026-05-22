@@ -11,7 +11,9 @@ export interface Plant {
   notes: string;
   photoUri?: string;
   conditions: PlantCondition[];
-  status: 'normal' | 'warning' | 'critical';
+  status: 'normal' | 'warning' | 'critical' | 'harvested';
+  harvestWeight?: number;
+  harvestDate?: string;
 }
 
 export interface PlantCondition {
@@ -93,7 +95,7 @@ export function formatDateShort(dateString: string): string {
   return `${date.getDate()} ${months[date.getMonth()]}`;
 }
 
-// Generate reminder berdasarkan jadwal perawatan tanaman
+// Generate reminder berdasarkan jadwal perawatan tanaman dan kondisi kesehatan terkini
 export function generateReminders(plant: Plant): Reminder[] {
   const plantType = PLANT_TYPES.find(p => p.id === plant.typeId);
   if (!plantType) return [];
@@ -102,6 +104,7 @@ export function generateReminders(plant: Plant): Reminder[] {
   const today = new Date();
   today.setHours(0, 0, 0, 0);
   
+  // 1. Tambahkan tugas perawatan rutin terjadwal
   plantType.careSchedule.forEach((schedule) => {
     const plantedDate = new Date(plant.plantedDate);
     const age = getPlantAge(plant.plantedDate);
@@ -128,6 +131,80 @@ export function generateReminders(plant: Plant): Reminder[] {
       completed: false,
     });
   });
+
+  // 2. Tambahkan TUGAS DARURAT dinamis jika kondisi tanaman tidak sehat / sakit!
+  const latestCondition = plant.conditions && plant.conditions.length > 0 
+    ? plant.conditions[plant.conditions.length - 1] 
+    : null;
+
+  if (latestCondition) {
+    const { leafColor, generalCondition } = latestCondition;
+
+    // A. Masalah Nutrisi / Daun Menguning (Klorosis)
+    if (leafColor === 'yellowing' || generalCondition === 'nutrient_issue') {
+      reminders.push({
+        id: `${plant.id}_koreksi_nutrisi_${today.toISOString()}`,
+        plantId: plant.id,
+        plantName: plant.name,
+        task: 'Koreksi Nutrisi AB Mix & pH Air (Gejala Menguning)',
+        icon: '🧪',
+        dueDate: today.toISOString(),
+        completed: false,
+      });
+    }
+
+    // B. Masalah Bercak Jamur / Daun Coklat/Hitam
+    if (leafColor === 'brown_spots' || leafColor === 'black_spots') {
+      reminders.push({
+        id: `${plant.id}_fungisida_${today.toISOString()}`,
+        plantId: plant.id,
+        plantName: plant.name,
+        task: 'Potong Daun Terinfeksi & Semprot Fungisida Organik',
+        icon: '✂️',
+        dueDate: today.toISOString(),
+        completed: false,
+      });
+    }
+
+    // C. Masalah Kekeringan / Daun Layu / Kering
+    if (leafColor === 'wilting' || leafColor === 'brown') {
+      reminders.push({
+        id: `${plant.id}_layu_${today.toISOString()}`,
+        plantId: plant.id,
+        plantName: plant.name,
+        task: 'Cek Suhu Wadah & Tambah Sirkulasi Oksigen (Gejala Layu)',
+        icon: '💦',
+        dueDate: today.toISOString(),
+        completed: false,
+      });
+    }
+
+    // D. Serangan Hama Kutu / Ulat
+    if (generalCondition === 'pest_detected') {
+      reminders.push({
+        id: `${plant.id}_hama_${today.toISOString()}`,
+        plantId: plant.id,
+        plantName: plant.name,
+        task: 'Semprot Pestisida Nabati & Bersihkan Kutu Daun',
+        icon: '🐛',
+        dueDate: today.toISOString(),
+        completed: false,
+      });
+    }
+
+    // E. Pembusukan Akar (Root Rot)
+    if (generalCondition === 'root_problem') {
+      reminders.push({
+        id: `${plant.id}_akar_${today.toISOString()}`,
+        plantId: plant.id,
+        plantName: plant.name,
+        task: 'Cuci Akar Berlendir & Ganti Air Penampung Total',
+        icon: '🌱',
+        dueDate: today.toISOString(),
+        completed: false,
+      });
+    }
+  }
   
   return reminders;
 }
@@ -279,10 +356,20 @@ Anda HARUS merespon HANYA dengan format JSON murni yang valid tanpa tambahan tek
     }
 
     let jsonText = data.candidates[0].content.parts[0].text;
+    jsonText = jsonText.replace(/```json/gi, '').replace(/```/g, '').trim();
     const parsed = JSON.parse(jsonText);
 
     if (parsed.isExpectedPlant === false) {
-      throw new Error(parsed.condition || `Gambar yang diupload tidak dikenali sebagai tanaman ${expectedPlantName || 'yang sesuai'}.`);
+      return {
+        leafColorId: '',
+        generalConditionId: '',
+        analysis: {
+          condition: parsed.condition || `Gambar ini tidak terdeteksi sebagai tanaman ${expectedPlantName || ''}.`,
+          confidence: parsed.confidence || 1.0,
+          possibleCauses: [],
+          recommendations: ['Harap unggah foto daun atau tanaman yang jelas agar AI dapat menganalisis.']
+        }
+      };
     }
 
     return {
@@ -298,10 +385,6 @@ Anda HARUS merespon HANYA dengan format JSON murni yang valid tanpa tambahan tek
 
   } catch (error: any) {
     console.error('AI Analysis Failed:', error);
-    if (error.message && !error.message.includes('Gagal menganalisis')) {
-        // This is likely our validation error (isExpectedPlant === false), throw it to the UI
-        throw error;
-    }
     return fallbackSimulation();
   }
 }

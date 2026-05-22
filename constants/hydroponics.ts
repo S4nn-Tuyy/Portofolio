@@ -4,6 +4,7 @@ export interface PlantType {
   id: string;
   name: string;
   icon: string;
+  difficulty?: 'Mudah' | 'Sedang' | 'Sulit';
   growthDays: number; // total hari sampai panen
   phases: {
     name: string;
@@ -25,6 +26,7 @@ export const PLANT_TYPES: PlantType[] = [
     id: 'selada',
     name: 'Selada',
     icon: '🥬',
+    difficulty: 'Sedang',
     growthDays: 45,
     phases: [
       { name: 'Semai', startDay: 0, endDay: 7, color: '#A8E6CF' },
@@ -44,6 +46,7 @@ export const PLANT_TYPES: PlantType[] = [
     id: 'kangkung',
     name: 'Kangkung',
     icon: '🌿',
+    difficulty: 'Mudah',
     growthDays: 30,
     phases: [
       { name: 'Semai', startDay: 0, endDay: 5, color: '#A8E6CF' },
@@ -62,6 +65,7 @@ export const PLANT_TYPES: PlantType[] = [
     id: 'bayam',
     name: 'Bayam',
     icon: '🌱',
+    difficulty: 'Mudah',
     growthDays: 35,
     phases: [
       { name: 'Semai', startDay: 0, endDay: 7, color: '#A8E6CF' },
@@ -81,6 +85,7 @@ export const PLANT_TYPES: PlantType[] = [
     id: 'tomat',
     name: 'Tomat',
     icon: '🍅',
+    difficulty: 'Sulit',
     growthDays: 90,
     phases: [
       { name: 'Semai', startDay: 0, endDay: 14, color: '#A8E6CF' },
@@ -103,6 +108,7 @@ export const PLANT_TYPES: PlantType[] = [
     id: 'cabai',
     name: 'Cabai',
     icon: '🌶️',
+    difficulty: 'Sulit',
     growthDays: 100,
     phases: [
       { name: 'Semai', startDay: 0, endDay: 14, color: '#A8E6CF' },
@@ -124,6 +130,7 @@ export const PLANT_TYPES: PlantType[] = [
     id: 'pakcoy',
     name: 'Pak Choy',
     icon: '🥗',
+    difficulty: 'Mudah',
     growthDays: 40,
     phases: [
       { name: 'Semai', startDay: 0, endDay: 7, color: '#A8E6CF' },
@@ -229,26 +236,26 @@ export const HYDROPONIC_GUIDES = [
   },
 ];
 
-// Warna tema aplikasi
+// Warna tema aplikasi (Sage Green - Light Theme)
 export const COLORS = {
-  primary: '#1B5E20',
-  primaryLight: '#4CAF50',
-  primaryDark: '#0D3B13',
-  secondary: '#00BCD4',
+  primary: '#587C71', // Sage Green
+  primaryLight: '#728B78',
+  primaryDark: '#4A6B60',
+  secondary: '#9FB8C6',
   accent: '#FF9800',
-  background: '#0A1A0F',
-  surface: '#132A18',
-  surfaceLight: '#1E3D25',
-  card: '#1A3320',
-  text: '#E8F5E9',
-  textSecondary: '#A5D6A7',
-  textMuted: '#6B8F6F',
-  border: '#2E5435',
+  background: '#FAFAFA', // Light Background
+  surface: '#FFFFFF', 
+  surfaceLight: '#F0F5F2',
+  card: '#FFFFFF', 
+  text: '#1A1D1E', // Dark Text
+  textSecondary: '#334145',
+  textMuted: '#8A9A92',
+  border: '#EBF0EC', // Light Border
   success: '#4CAF50',
-  warning: '#FFC107',
+  warning: '#FF9800',
   danger: '#F44336',
   info: '#2196F3',
   white: '#FFFFFF',
-  gradientStart: '#1B5E20',
-  gradientEnd: '#004D40',
+  gradientStart: '#E8EFE3',
+  gradientEnd: '#B6C4AD',
 };

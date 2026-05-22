@@ -41,8 +41,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (loading) return;
 
+    // Jangan lakukan pengalihan otomatis saat pengguna berada di splash screen (root index)
+    const isRootIndex = segments.length === 0 || segments[0] === undefined || segments[0] === '';
+    if (isRootIndex) return;
+
     // Cek apakah pengguna ada di halaman auth (landing, login, verification)
-    const inAuthGroup = segments[0] === '(auth)' || segments[0] === 'landing' || segments.length === 0;
+    const inAuthGroup = segments[0] === '(auth)' || segments[0] === 'landing';
 
     if (!session && !inAuthGroup) {
       // Jika belum login tapi mencoba akses halaman utama, lempar ke landing page

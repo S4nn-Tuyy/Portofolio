@@ -1,42 +1,131 @@
-import React from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, SafeAreaView, Dimensions } from 'react-native';
+import React, { useState, useRef } from 'react';
+import { View, Text, StyleSheet, TouchableOpacity, SafeAreaView, Dimensions, FlatList, Animated, Image } from 'react-native';
 import { useRouter } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
+import { Ionicons } from '@expo/vector-icons';
 
-const { height } = Dimensions.get('window');
+const { width, height } = Dimensions.get('window');
+
+const SLIDES = [
+  {
+    id: '1',
+    title: 'Selamat Datang di PASITA',
+    description: 'Aplikasi pintar untuk menemani perjalanan hidroponikmu dari bibit hingga panen.',
+    icon: 'leaf-outline',
+  },
+  {
+    id: '2',
+    title: 'Pantau Pertumbuhan',
+    description: 'Catat perkembangan harian dan ketahui kapan tanamanmu siap dipanen dengan mudah.',
+    icon: 'bar-chart-outline',
+  },
+  {
+    id: '3',
+    title: 'Pengingat Pintar',
+    description: 'Dapatkan notifikasi kapan harus menambah nutrisi atau memeriksa air. Anti lupa!',
+    icon: 'notifications-outline',
+  }
+];
 
 export default function LandingScreen() {
   const router = useRouter();
+  const [currentIndex, setCurrentIndex] = useState(0);
+  const scrollX = useRef(new Animated.Value(0)).current;
+  const slidesRef = useRef(null);
+
+  const viewableItemsChanged = useRef(({ viewableItems }: any) => {
+    if (viewableItems && viewableItems.length > 0) {
+      setCurrentIndex(viewableItems[0].index);
+    }
+  }).current;
+
+  const viewConfig = useRef({ viewAreaCoveragePercentThreshold: 50 }).current;
+
+  const renderItem = ({ item }: { item: typeof SLIDES[0] }) => {
+    return (
+      <View style={styles.slide}>
+        <View style={styles.iconCircle}>
+          {item.id === '1' ? (
+            <Image 
+              source={require('../pasita_logo.png')} 
+              style={{ width: 110, height: 110 }} 
+              resizeMode="contain"
+            />
+          ) : (
+            <Ionicons name={item.icon as any} size={80} color="#587C71" />
+          )}
+        </View>
+        <Text style={styles.title}>{item.title}</Text>
+        <Text style={styles.description}>{item.description}</Text>
+      </View>
+    );
+  };
+
+  const renderPaginator = () => {
+    return (
+      <View style={styles.paginatorContainer}>
+        {SLIDES.map((_, i) => {
+          const inputRange = [(i - 1) * width, i * width, (i + 1) * width];
+          const dotWidth = scrollX.interpolate({
+            inputRange,
+            outputRange: [8, 24, 8],
+            extrapolate: 'clamp',
+          });
+          const opacity = scrollX.interpolate({
+            inputRange,
+            outputRange: [0.3, 1, 0.3],
+            extrapolate: 'clamp',
+          });
+
+          return (
+            <Animated.View style={[styles.dot, { width: dotWidth, opacity }]} key={i.toString()} />
+          );
+        })}
+      </View>
+    );
+  };
 
   return (
     <LinearGradient
-      colors={['#7FAFC9', '#B6D6D7', '#C3CEBD']}
+      colors={['#E8EFE3', '#B6C4AD', '#728B78']}
       style={styles.container}
     >
       <SafeAreaView style={styles.safeArea}>
         
-        {/* Logo and Subtitle Section */}
-        <View style={styles.content}>
-          <Text style={styles.logo}>PASITA</Text>
-          <Text style={styles.subtitle}>
-            Learn how plants grow through{'\n'}every stage of their life cycle.
-          </Text>
+        <View style={{ flex: 3 }}>
+          <FlatList
+            data={SLIDES}
+            renderItem={renderItem}
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            pagingEnabled
+            bounces={false}
+            keyExtractor={(item) => item.id}
+            onScroll={Animated.event([{ nativeEvent: { contentOffset: { x: scrollX } } }], {
+              useNativeDriver: false,
+            })}
+            scrollEventThrottle={32}
+            onViewableItemsChanged={viewableItemsChanged}
+            viewabilityConfig={viewConfig}
+            ref={slidesRef}
+          />
         </View>
 
-        {/* Buttons Section */}
+        {renderPaginator()}
+
         <View style={styles.bottomSection}>
           <TouchableOpacity 
             style={styles.loginButton}
             onPress={() => router.push('/login')}
             activeOpacity={0.8}
           >
-            <Text style={styles.loginButtonText}>Log In</Text>
+            <Text style={styles.loginButtonText}>Masuk (Log In)</Text>
           </TouchableOpacity>
 
           <View style={styles.signupContainer}>
-            <Text style={styles.signupText}>Don't have an account? </Text>
+            <Text style={styles.signupText}>Belum punya akun? </Text>
             <TouchableOpacity onPress={() => router.push('/register')}>
-              <Text style={styles.signupTextBold}>Sign Up</Text>
+              <Text style={styles.signupTextBold}>Daftar Sekarang</Text>
             </TouchableOpacity>
           </View>
         </View>
@@ -52,32 +141,58 @@ const styles = StyleSheet.create({
   },
   safeArea: {
     flex: 1,
-    justifyContent: 'space-between',
+    justifyContent: 'center',
+    paddingTop: 40,
   },
-  content: {
-    flex: 1,
+  slide: {
+    width,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 40,
+  },
+  iconCircle: {
+    width: 160,
+    height: 160,
+    backgroundColor: 'rgba(255,255,255,0.8)',
+    borderRadius: 80,
     justifyContent: 'center',
     alignItems: 'center',
-    marginTop: height * 0.1, // Push it down a bit from true center
+    marginBottom: 40,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 10 },
+    shadowOpacity: 0.1,
+    shadowRadius: 10,
+    elevation: 5,
   },
-  logo: {
-    fontSize: 54,
-    fontWeight: '300',
-    color: '#334145', // Dark grayish green
-    letterSpacing: 2,
-    fontFamily: 'serif', // Placeholder for elegant serif font
+  title: {
+    fontSize: 26,
+    fontWeight: '800',
+    color: '#1A1D1E',
     marginBottom: 16,
+    textAlign: 'center',
   },
-  subtitle: {
-    fontSize: 16,
+  description: {
+    fontSize: 15,
     color: '#334145',
     textAlign: 'center',
     lineHeight: 24,
-    paddingHorizontal: 40,
+  },
+  paginatorContainer: {
+    flexDirection: 'row',
+    height: 40,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  dot: {
+    height: 8,
+    borderRadius: 4,
+    backgroundColor: '#1A1D1E',
+    marginHorizontal: 4,
   },
   bottomSection: {
+    flex: 1,
     paddingHorizontal: 30,
-    paddingBottom: 60,
+    justifyContent: 'center',
     alignItems: 'center',
   },
   loginButton: {
@@ -95,20 +210,20 @@ const styles = StyleSheet.create({
   },
   loginButtonText: {
     fontSize: 16,
-    fontWeight: '600',
-    color: '#000000',
+    fontWeight: '800',
+    color: '#587C71',
   },
   signupContainer: {
     flexDirection: 'row',
     alignItems: 'center',
   },
   signupText: {
-    fontSize: 14,
-    color: '#334145',
+    fontSize: 15,
+    color: '#1A1D1E',
   },
   signupTextBold: {
-    fontSize: 14,
-    fontWeight: '700',
+    fontSize: 15,
+    fontWeight: '800',
     color: '#000000',
   },
 });

@@ -22,13 +22,33 @@ export default function RootLayout() {
           },
         }}
       >
+        <Stack.Screen name="index" options={{ headerShown: false }} />
         <Stack.Screen name="(auth)" options={{ headerShown: false }} />
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
         <Stack.Screen
           name="plant/add"
           options={{
-            title: 'Tambah Tanaman',
+            headerShown: false,
+          }}
+        />
+        <Stack.Screen
+          name="plant/wizard"
+          options={{
+            headerShown: false,
+            gestureEnabled: false,
+          }}
+        />
+        <Stack.Screen
+          name="plant/harvest"
+          options={{
+            headerShown: false,
             presentation: 'modal',
+          }}
+        />
+        <Stack.Screen
+          name="plant/monitor-detail"
+          options={{
+            headerShown: false,
           }}
         />
         <Stack.Screen
@@ -40,7 +60,7 @@ export default function RootLayout() {
         <Stack.Screen
           name="plant/condition"
           options={{
-            title: 'Input Kondisi',
+            headerShown: false,
             presentation: 'modal',
           }}
         />
@@ -48,6 +68,12 @@ export default function RootLayout() {
           name="plant/history"
           options={{
             title: 'Riwayat Pertumbuhan',
+          }}
+        />
+        <Stack.Screen
+          name="notifications"
+          options={{
+            headerShown: false,
           }}
         />
       </Stack>

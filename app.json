@@ -11,7 +11,8 @@
       "supportsTablet": true
     },
     "android": {
-      "edgeToEdgeEnabled": true
+      "edgeToEdgeEnabled": true,
+      "package": "com.pasitaw.pasita"
     },
     "web": {
       "output": "single"
@@ -28,6 +29,12 @@
       "eas": {
         "projectId": "0e09d669-8cb2-4abc-80eb-5a64833cddb2"
       }
+    },
+    "runtimeVersion": {
+      "policy": "appVersion"
+    },
+    "updates": {
+      "url": "https://u.expo.dev/0e09d669-8cb2-4abc-80eb-5a64833cddb2"
     }
   }
 }

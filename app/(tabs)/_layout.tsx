@@ -46,7 +46,7 @@ export default function TabLayout() {
           elevation: 5,
         },
         tabBarShowLabel: false,
-        tabBarActiveTintColor: '#7FAFC9',
+        tabBarActiveTintColor: '#587C71',
         tabBarInactiveTintColor: '#A0A0A0',
       }}
     >
@@ -71,6 +71,7 @@ export default function TabLayout() {
       <Tabs.Screen
         name="plants"
         options={{
+          headerShown: false,
           title: 'Tanaman Saya',
           tabBarIcon: ({ focused }) => (
             <TabIcon icon="🌿" label="Tanaman" focused={focused} />
@@ -80,6 +81,7 @@ export default function TabLayout() {
       <Tabs.Screen
         name="reminders"
         options={{
+          headerShown: false,
           title: 'Pengingat',
           tabBarIcon: ({ focused }) => (
             <TabIcon icon="🔔" label="Reminder" focused={focused} />
@@ -89,6 +91,7 @@ export default function TabLayout() {
       <Tabs.Screen
         name="guide"
         options={{
+          headerShown: false,
           title: 'Panduan',
           tabBarIcon: ({ focused }) => (
             <TabIcon icon="📚" label="Panduan" focused={focused} />
@@ -129,7 +132,7 @@ const styles = StyleSheet.create({
     fontWeight: '500',
   },
   tabLabelFocused: {
-    color: '#458299', // Warna biru/teal tua agar kontras
+    color: '#587C71', // Warna sage green
     fontWeight: '700',
   },
 });

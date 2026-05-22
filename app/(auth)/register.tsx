@@ -172,7 +172,7 @@ export default function RegisterScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#7FAFC9',
+    backgroundColor: '#587C71',
   },
   topSection: {
     height: height * 0.15,
@@ -251,13 +251,13 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
   },
   registerButton: {
-    backgroundColor: '#7FAFC9',
+    backgroundColor: '#587C71',
     width: '100%',
     height: 56,
     borderRadius: 28,
     justifyContent: 'center',
     alignItems: 'center',
-    shadowColor: '#7FAFC9',
+    shadowColor: '#587C71',
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.4,
     shadowRadius: 8,
