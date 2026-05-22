@@ -10,11 +10,10 @@ import { useRouter, useLocalSearchParams, Stack } from 'expo-router';
 const { width } = Dimensions.get('window');
 
 export default function MonitorDetailScreen() {
-  const { plants, deleteCondition } = usePlants();
+  const { plants, deleteCondition, completedReminders, toggleReminder } = usePlants();
   const router = useRouter();
   const { plantId } = useLocalSearchParams();
   
-  const [checkedTasks, setCheckedTasks] = useState<Record<string, boolean>>({});
   const [activeTab, setActiveTab] = useState<'perawatan' | 'galeri'>('perawatan');
   const [infoModalVisible, setInfoModalVisible] = useState(false);
   const [modalTitle, setModalTitle] = useState('');
@@ -98,9 +97,6 @@ export default function MonitorDetailScreen() {
   else if (phaseLower.includes('bunga')) phaseIcon = '🌸';
   else if (phaseLower.includes('buah') || phaseLower.includes('panen')) phaseIcon = plantType?.icon || '🍅';
 
-  const toggleTask = (taskName: string) => {
-    setCheckedTasks(prev => ({ ...prev, [taskName]: !prev[taskName] }));
-  };
 
   const handleShowInfo = (taskName: string) => {
     let explanation = '';
@@ -337,7 +333,7 @@ export default function MonitorDetailScreen() {
                     }
 
                     return todayReminders.slice(0, 4).map((reminder, i) => {
-                      const isChecked = checkedTasks[reminder.task];
+                      const isChecked = completedReminders.includes(reminder.id);
                       return (
                         <View 
                           key={i} 
@@ -345,7 +341,7 @@ export default function MonitorDetailScreen() {
                         >
                           <TouchableOpacity 
                             style={{ flexDirection: 'row', alignItems: 'center', flex: 1, gap: 6, paddingVertical: 12, paddingLeft: 16 }}
-                            onPress={() => toggleTask(reminder.task)}
+                            onPress={() => toggleReminder(reminder.id)}
                             activeOpacity={0.7}
                           >
                             <Text style={[styles.capsuleText, isChecked && styles.capsuleTextActive, { flex: 1 }]}>
@@ -363,7 +359,7 @@ export default function MonitorDetailScreen() {
 
                           <TouchableOpacity 
                             style={{ padding: 12, paddingRight: 16 }}
-                            onPress={() => toggleTask(reminder.task)}
+                            onPress={() => toggleReminder(reminder.id)}
                             activeOpacity={0.7}
                           >
                             <View style={[styles.checkCircle, isChecked && styles.checkCircleActive]}>
