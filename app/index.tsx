@@ -321,11 +321,12 @@ export default function Index() {
               }
             ]}
           >
-            <Image
-              source={require('./pasita_logo.png')}
-              style={styles.logoImage}
-              resizeMode="contain"
-            />
+            <View style={{ justifyContent: 'center', alignItems: 'center' }}>
+              <Ionicons name="leaf" size={75} color="#587C71" />
+              <View style={{ position: 'absolute', bottom: -6, right: -6 }}>
+                <Ionicons name="water" size={32} color="#3498DB" />
+              </View>
+            </View>
           </Animated.View>
 
           {/* Stage 3: Brand Text & Badging */}

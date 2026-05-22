@@ -46,11 +46,12 @@ export default function LandingScreen() {
       <View style={styles.slide}>
         <View style={styles.iconCircle}>
           {item.id === '1' ? (
-            <Image 
-              source={require('../pasita_logo.png')} 
-              style={{ width: 110, height: 110 }} 
-              resizeMode="contain"
-            />
+            <View style={{ justifyContent: 'center', alignItems: 'center' }}>
+              <Ionicons name="leaf" size={70} color="#587C71" />
+              <View style={{ position: 'absolute', bottom: -5, right: -5 }}>
+                <Ionicons name="water" size={30} color="#3498DB" />
+              </View>
+            </View>
           ) : (
             <Ionicons name={item.icon as any} size={80} color="#587C71" />
           )}
