@@ -1,6 +1,8 @@
 // Utility functions untuk kalkulasi tanaman
 
 import { PLANT_TYPES, LEAF_CONDITIONS } from '../constants/hydroponics';
+import { supabase } from '../lib/supabase';
+import * as FileSystem from 'expo-file-system';
 
 export interface Plant {
   id: string;
@@ -32,6 +34,7 @@ export interface AIAnalysisResult {
   confidence: number;
   possibleCauses: string[];
   recommendations: string[];
+  detectedPlantId?: string | null; // ID tanaman yang terdeteksi AI dari foto
 }
 
 export interface Reminder {
@@ -280,12 +283,18 @@ export async function analyzeLeafImage(imageUri: string, base64Image?: string | 
     return fallbackSimulation();
   }
 
+  const plantIdList = `selada, kangkung, bayam, tomat, cabai, pakcoy`;
+
   const prompt = `Anda adalah seorang pakar botani dan ahli pertanian hidroponik.
 Tugas Anda adalah menganalisis foto daun atau tanaman hidroponik ini.
 
 1. PERTAMA, verifikasi apakah gambar ini memuat unsur daun atau tanaman.
-2. Jika gambar ini SECARA JELAS BUKAN gambar tanaman sama sekali (misal: wajah manusia, hewan peliharaan, benda mati seperti keyboard/laptop, dll), Anda HARUS mengatur "isExpectedPlant" menjadi false dan berikan alasan singkat di "condition" (contoh: "Gambar ini adalah seekor kucing, bukan tanaman.").
-3. Jika gambar tersebut ADALAH tanaman (tidak peduli jenisnya apa, apakah dia sehat, layu, atau bahkan sudah mati kekeringan), atur "isExpectedPlant" menjadi true dan WAJIB lakukan analisis untuk memberitahu pengguna tentang kondisi kesehatannya saat ini.
+2. Jika gambar ini SECARA JELAS BUKAN gambar tanaman sama sekali (misal: wajah manusia, hewan peliharaan, benda mati seperti keyboard/laptop, dll), Anda HARUS mengatur "isExpectedPlant" menjadi false dan berikan alasan singkat di "condition".
+3. Jika gambar tersebut ADALAH tanaman, atur "isExpectedPlant" menjadi true dan lakukan analisis kesehatan.
+
+Tanaman yang sedang dipantau pengguna: "${expectedPlantName || 'tidak diketahui'}"
+
+4. WAJIB identifikasi jenis tanaman yang terlihat pada gambar. Pilih ID yang paling sesuai dari daftar berikut: ${plantIdList}. Jika tidak ada yang cocok atau tidak bisa diidentifikasi, isi "detectedPlantId" dengan null.
 
 Berdasarkan foto, pilih SATU opsi paling tepat untuk 'leafColorId' dari daftar berikut:
 - "green" (Hijau Segar / Sehat)
@@ -313,6 +322,7 @@ Berikan juga:
 Anda HARUS merespon HANYA dengan format JSON murni yang valid tanpa tambahan teks markdown apapun, seperti contoh berikut:
 {
   "isExpectedPlant": true,
+  "detectedPlantId": "selada",
   "leafColorId": "yellowing",
   "generalConditionId": "nutrient_issue",
   "condition": "Terdeteksi Masalah: Daun Menguning (Klorosis)",
@@ -320,6 +330,7 @@ Anda HARUS merespon HANYA dengan format JSON murni yang valid tanpa tambahan tek
   "possibleCauses": ["Kekurangan nutrisi Nitrogen", "pH air larutan terlalu tinggi"],
   "recommendations": ["Tambahkan takaran nutrisi AB Mix daun", "Turunkan pH air ke kisaran 5.5 - 6.5"]
 }`;
+
 
   try {
     const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-latest:generateContent?key=${GEMINI_API_KEY}`, {
@@ -379,7 +390,8 @@ Anda HARUS merespon HANYA dengan format JSON murni yang valid tanpa tambahan tek
         condition: parsed.condition || 'Dianalisis oleh AI',
         confidence: parsed.confidence || 0.85,
         possibleCauses: parsed.possibleCauses || [],
-        recommendations: parsed.recommendations || []
+        recommendations: parsed.recommendations || [],
+        detectedPlantId: parsed.detectedPlantId ?? null,
       }
     };
 
@@ -543,3 +555,77 @@ export function generateCultivationGuide(plant: Plant): GuideStep[] {
   return steps;
 }
 
+// ─── Upload Gambar ke Supabase Storage ────────────────────────────────────────
+// 3-tier fallback agar foto SELALU tersimpan di semua platform:
+//   Tier 1: base64 dari ImagePicker (Android & iOS real device)
+//   Tier 2: expo-file-system readAsStringAsync (jika base64 null)
+//   Tier 3: fetch(uri) — fallback web/simulator
+export async function uploadImageToSupabase(
+  localUri: string,
+  bucketName: string = 'plant-photos',
+  base64Data?: string | null
+): Promise<string | null> {
+  try {
+    if (!localUri) return null;
+
+    // Tentukan ekstensi & nama file unik
+    const rawExt = localUri.split('.').pop()?.split('?')[0]?.toLowerCase();
+    const fileExt = ['jpg', 'jpeg', 'png', 'webp', 'gif'].includes(rawExt || '') ? rawExt : 'jpg';
+    const fileName = `${Date.now()}-${Math.random().toString(36).substring(2, 8)}.${fileExt}`;
+    const filePath = `uploads/${fileName}`;
+    const contentType = `image/${fileExt === 'jpg' ? 'jpeg' : fileExt}`;
+
+    let base64ToUse: string | null = base64Data ?? null;
+
+    // ── Tier 2: Baca via expo-file-system jika base64 tidak ada ──
+    if (!base64ToUse) {
+      try {
+        base64ToUse = await FileSystem.readAsStringAsync(localUri, {
+          encoding: FileSystem.EncodingType.Base64,
+        });
+        console.log('📁 File read via expo-file-system (tier 2)');
+      } catch (fsErr) {
+        console.warn('expo-file-system read failed, trying fetch fallback:', fsErr);
+      }
+    }
+
+    let uploadBody: Uint8Array | Blob;
+
+    if (base64ToUse) {
+      // ── Tier 1 & 2: Konversi base64 → Uint8Array ──
+      const byteChars = atob(base64ToUse);
+      const bytes = new Uint8Array(byteChars.length);
+      for (let i = 0; i < byteChars.length; i++) {
+        bytes[i] = byteChars.charCodeAt(i);
+      }
+      uploadBody = bytes;
+    } else {
+      // ── Tier 3: fetch fallback (web / simulator) ──
+      console.warn('⚠️ Falling back to fetch() for URI:', localUri);
+      const res = await fetch(localUri);
+      if (!res.ok) throw new Error(`fetch failed: ${res.status}`);
+      uploadBody = await res.blob();
+    }
+
+    // Upload ke Supabase Storage
+    const { error: uploadError } = await supabase.storage
+      .from(bucketName)
+      .upload(filePath, uploadBody, { contentType, upsert: true });
+
+    if (uploadError) {
+      console.error('Supabase Storage upload error:', uploadError);
+      throw new Error(uploadError.message);
+    }
+
+    // Ambil URL publik permanen
+    const { data: publicUrlData } = supabase.storage
+      .from(bucketName)
+      .getPublicUrl(filePath);
+
+    console.log('✅ Foto berhasil diupload:', publicUrlData.publicUrl);
+    return publicUrlData.publicUrl;
+  } catch (error) {
+    console.error('❌ uploadImageToSupabase error:', error);
+    return null;
+  }
+}

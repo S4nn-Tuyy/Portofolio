@@ -40,7 +40,10 @@ export default function MonitorListScreen() {
     const diffDays = Math.max(0, Math.floor(diffTime / (1000 * 60 * 60 * 24)));
     const dateStr = `${plantedDate.getDate().toString().padStart(2, '0')}.${(plantedDate.getMonth() + 1).toString().padStart(2, '0')}.${plantedDate.getFullYear()}`;
 
-    const totalGrowthDays = plantType?.growthDays || 30;
+    // Microgreen punya durasi berbeda per tanaman (lebih cepat dari hidroponik)
+    const totalGrowthDays = item.methodId === 'microgreen'
+      ? (plantType?.microgreenDays ?? 14)
+      : (plantType?.growthDays ?? 30);
     const daysToHarvest = Math.max(0, totalGrowthDays - diffDays);
 
     const pastTasks = completedReminders

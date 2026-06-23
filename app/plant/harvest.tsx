@@ -5,6 +5,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { usePlants } from '../../context/PlantContext';
 import * as ImagePicker from 'expo-image-picker';
+import { uploadImageToSupabase } from '../../utils/plantHelpers';
 
 export default function HarvestScreen() {
   const router = useRouter();
@@ -27,7 +28,7 @@ export default function HarvestScreen() {
     const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
     if (status !== 'granted') {
       setModalTitle('Izin Ditolak ⚠️');
-      setModalBody('Maaf, kami butuh izin akses galeri untuk mengunggah foto.');
+      setModalBody('Maaf, kami butuh izin akses galeri untuk mengunggah foto. Aktifkan di Pengaturan > Aplikasi > PASITA > Izin.');
       setModalType('warning');
       setOnConfirm(null);
       setModalVisible(true);
@@ -35,13 +36,13 @@ export default function HarvestScreen() {
     }
 
     const result = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ImagePicker.MediaTypeOptions.Images,
+      mediaTypes: ['images'] as any,
       allowsEditing: true,
       aspect: [4, 3],
-      quality: 0.8,
+      quality: 0.7,
     });
 
-    if (!result.canceled && result.assets[0].uri) {
+    if (!result.canceled && result.assets?.[0]?.uri) {
       setImageUri(result.assets[0].uri);
     }
   };
@@ -57,10 +58,18 @@ export default function HarvestScreen() {
     }
 
     try {
+      // Upload foto panen ke Supabase Storage (jika ada)
+      let harvestPhotoUrl: string | undefined = undefined;
+      if (imageUri) {
+        const uploadedUrl = await uploadImageToSupabase(imageUri);
+        harvestPhotoUrl = uploadedUrl ?? undefined;
+      }
+
       await updatePlant(plantId as string, {
         status: 'harvested',
         harvestWeight: parseFloat(weight),
         harvestDate: new Date().toISOString(),
+        ...(harvestPhotoUrl ? { photoUri: harvestPhotoUrl } : {}),
       });
 
       setModalTitle('Selamat! 🎉');

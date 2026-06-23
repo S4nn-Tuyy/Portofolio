@@ -33,18 +33,30 @@ export function PlantProvider({ children }: { children: ReactNode }) {
   const loadData = async () => {
     try {
       setLoading(true);
-      // Load plants from Supabase
-      const { data: plantsData, error } = await supabase
+
+      // Dapatkan user yang sedang login
+      const { data: { user } } = await supabase.auth.getUser();
+
+      // Load plants from Supabase — filter by user_id
+      const query = supabase
         .from('plants')
         .select('*')
         .order('created_at', { ascending: false });
+
+      // Jika user login, filter hanya tanamannya; jika tidak, kembalikan array kosong
+      if (!user) {
+        setPlants([]);
+        setLoading(false);
+        return;
+      }
+
+      const { data: plantsData, error } = await query.eq('user_id', user.id);
 
       if (error) {
         console.error('Supabase error loading plants:', error);
       }
 
       if (plantsData) {
-        // Map database columns to Plant interface properties
         const formattedPlants: Plant[] = plantsData.map((p: any) => ({
           id: p.id,
           name: p.name,
@@ -61,7 +73,7 @@ export function PlantProvider({ children }: { children: ReactNode }) {
         setPlants(formattedPlants);
       }
 
-      // Load reminders from local storage (we keep this local for now)
+      // Load reminders from local storage
       try {
         const remindersData = await AsyncStorage.getItem(REMINDERS_KEY);
         if (remindersData) {
@@ -78,7 +90,10 @@ export function PlantProvider({ children }: { children: ReactNode }) {
   };
 
   const addPlant = async (plantData: Omit<Plant, 'id' | 'conditions' | 'status'>) => {
-    // Format data for database (snake_case)
+    // Dapatkan user yang sedang login
+    const { data: { user } } = await supabase.auth.getUser();
+    if (!user) throw new Error('User tidak login');
+
     const newDbPlant: any = {
       name: plantData.name,
       type_id: plantData.typeId,
@@ -88,6 +103,7 @@ export function PlantProvider({ children }: { children: ReactNode }) {
       photo_uri: plantData.photoUri,
       conditions: [],
       status: 'normal',
+      user_id: user.id, // ✅ Kaitkan tanaman ke user yang login
     };
 
     const { data, error } = await supabase
@@ -118,7 +134,7 @@ export function PlantProvider({ children }: { children: ReactNode }) {
       setPlants(prev => [newPlant, ...prev]);
       return newPlant.id;
     }
-    
+
     return undefined;
   };
 
@@ -136,8 +152,8 @@ export function PlantProvider({ children }: { children: ReactNode }) {
     if (updates.harvestWeight !== undefined) dbUpdates.harvest_weight = updates.harvestWeight;
     if (updates.harvestDate !== undefined) dbUpdates.harvest_date = updates.harvestDate;
 
-    // Optimistic Update: Update local state instantly!
-    setPlants(plants.map(p => p.id === id ? { ...p, ...updates } : p));
+    // Optimistic Update: Use functional form to avoid stale closure
+    setPlants(prev => prev.map(p => p.id === id ? { ...p, ...updates } : p));
 
     // Update to Supabase in background
     try {
@@ -173,98 +189,94 @@ export function PlantProvider({ children }: { children: ReactNode }) {
   };
 
   const addCondition = async (plantId: string, conditionData: Omit<PlantCondition, 'id' | 'date'>) => {
-    const plant = getPlant(plantId);
-    if (!plant) return;
-
     const newCondition: PlantCondition = {
       ...conditionData,
       id: generateId(),
       date: new Date().toISOString(),
     };
 
-    const newStatus = conditionData.aiAnalysis
-      ? (conditionData.leafColor === 'green' || conditionData.leafColor === 'light_green'
-        ? 'normal'
-        : conditionData.leafColor === 'brown' || conditionData.leafColor === 'black_spots'
-          ? 'critical'
-          : 'warning') as Plant['status']
-      : plant.status;
+    const newStatus = (conditionData.leafColor === 'green' || conditionData.leafColor === 'light_green'
+      ? 'normal'
+      : conditionData.leafColor === 'brown' || conditionData.leafColor === 'black_spots'
+        ? 'critical'
+        : 'warning') as Plant['status'];
 
-    const updatedConditions = [...plant.conditions, newCondition];
+    // ✅ Use functional updater to always read the LATEST state (fixes stale closure bug)
+    let updatedConditions: PlantCondition[] = [];
+    setPlants(prev => {
+      return prev.map(p => {
+        if (p.id === plantId) {
+          updatedConditions = [...p.conditions, newCondition];
+          return {
+            ...p,
+            conditions: updatedConditions,
+            status: newStatus,
+          };
+        }
+        return p;
+      });
+    });
 
-    // Optimistic Update: Update local state instantly!
-    setPlants(plants.map(p => {
-      if (p.id === plantId) {
-        return {
-          ...p,
-          conditions: updatedConditions,
-          status: newStatus,
-        };
-      }
-      return p;
-    }));
+    // Wait a tick so updatedConditions is populated before Supabase call
+    await new Promise(resolve => setTimeout(resolve, 0));
 
-    // Update to Supabase in background
+    // Update to Supabase — use the freshly built conditions array
     try {
+      // Re-read latest from state is tricky in async; use the local ref we captured above
       const { error } = await supabase
         .from('plants')
         .update({
           conditions: updatedConditions,
-          status: newStatus
+          status: newStatus,
         })
         .eq('id', plantId);
 
       if (error) {
-        console.warn('Background Supabase update error (addCondition):', error);
+        console.error('Supabase update error (addCondition):', error);
+        throw error; // propagate so condition.tsx catch block shows error
       }
     } catch (e) {
-      console.warn('Supabase offline/network error (addCondition):', e);
+      console.error('Supabase network error (addCondition):', e);
+      throw e;
     }
   };
 
   const deleteCondition = async (plantId: string, conditionId: string) => {
-    const plant = getPlant(plantId);
-    if (!plant) return;
+    let updatedConditions: PlantCondition[] = [];
+    let newStatus: Plant['status'] = 'normal';
 
-    const updatedConditions = plant.conditions.filter(c => c.id !== conditionId);
+    // ✅ Functional updater — reads latest state correctly
+    setPlants(prev => {
+      return prev.map(p => {
+        if (p.id === plantId) {
+          updatedConditions = p.conditions.filter(c => c.id !== conditionId);
+          if (updatedConditions.length > 0) {
+            const latest = updatedConditions[updatedConditions.length - 1];
+            newStatus = (latest.leafColor === 'green' || latest.leafColor === 'light_green'
+              ? 'normal'
+              : latest.leafColor === 'brown' || latest.leafColor === 'black_spots'
+                ? 'critical'
+                : 'warning') as Plant['status'];
+          }
+          return { ...p, conditions: updatedConditions, status: newStatus };
+        }
+        return p;
+      });
+    });
 
-    let newStatus = 'normal' as Plant['status'];
-    if (updatedConditions.length > 0) {
-      const latest = updatedConditions[updatedConditions.length - 1];
-      newStatus = latest.aiAnalysis
-        ? (latest.leafColor === 'green' || latest.leafColor === 'light_green'
-          ? 'normal'
-          : latest.leafColor === 'brown' || latest.leafColor === 'black_spots'
-            ? 'critical'
-            : 'warning') as Plant['status']
-        : plant.status;
-    }
-
-    setPlants(plants.map(p => {
-      if (p.id === plantId) {
-        return {
-          ...p,
-          conditions: updatedConditions,
-          status: newStatus,
-        };
-      }
-      return p;
-    }));
+    await new Promise(resolve => setTimeout(resolve, 0));
 
     try {
       const { error } = await supabase
         .from('plants')
-        .update({
-          conditions: updatedConditions,
-          status: newStatus
-        })
+        .update({ conditions: updatedConditions, status: newStatus })
         .eq('id', plantId);
 
       if (error) {
-        console.warn('Background Supabase update error (deleteCondition):', error);
+        console.warn('Supabase update error (deleteCondition):', error);
       }
     } catch (e) {
-      console.warn('Supabase offline/network error (deleteCondition):', e);
+      console.warn('Supabase network error (deleteCondition):', e);
     }
   };
 

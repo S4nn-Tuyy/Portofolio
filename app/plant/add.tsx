@@ -44,12 +44,21 @@ export default function AddPlantScreen() {
     return matchesSearch && p.recommendedMethods.includes(activeTab);
   });
 
-  const handleSelectPlant = (plant: PlantType) => {
+  const handleSelectPlant = (plant: PlantType, fromTab: 'semua' | 'hidroponik' | 'microgreen') => {
     setSelectedPlantType(plant);
     setStep(2);
     setName('');
-    // Automatically pre-select first valid recommended method
-    setMethodId(plant.recommendedMethods.includes('hidroponik') ? 'hidroponik' : 'microgreen');
+    // ✅ Kunci metode berdasarkan tab asal klik:
+    // - Tab Hidroponik → hidroponik
+    // - Tab Microgreen → microgreen
+    // - Tab Semua → ambil metode pertama yang direkomendasikan tanaman
+    if (fromTab === 'hidroponik') {
+      setMethodId('hidroponik');
+    } else if (fromTab === 'microgreen') {
+      setMethodId('microgreen');
+    } else {
+      setMethodId(plant.recommendedMethods.includes('hidroponik') ? 'hidroponik' : 'microgreen');
+    }
   };
 
   const handleGoBack = () => {
@@ -113,10 +122,7 @@ export default function AddPlantScreen() {
       setGeneralError('Silakan pilih jenis tanaman terlebih dahulu');
       hasError = true;
     }
-    if (!methodId) {
-      setGeneralError('Silakan pilih metode tanam');
-      hasError = true;
-    }
+    // methodId selalu di-set otomatis dari tab galeri, tidak perlu divalidasi manual
     
     // Validate date format
     const reg = /^\d{4}-\d{2}-\d{2}$/;
@@ -210,7 +216,7 @@ export default function AddPlantScreen() {
 
         <ScrollView contentContainerStyle={styles.galleryGrid} showsVerticalScrollIndicator={false}>
           {filteredPlants.map((plant) => (
-            <TouchableOpacity key={plant.id} style={styles.plantCard} onPress={() => handleSelectPlant(plant)}>
+            <TouchableOpacity key={plant.id} style={styles.plantCard} onPress={() => handleSelectPlant(plant, activeTab)}>
               <Image
                 source={{ uri: plant.image || 'https://images.unsplash.com/photo-1599388398495-2bd076fa4d5d?w=500' }}
                 style={styles.plantImage}
@@ -218,10 +224,19 @@ export default function AddPlantScreen() {
               />
               {plant.difficulty === 'Mudah' && (
                 <View style={styles.badgeMudah}>
-                  <Text style={styles.badgeMudahText}>🟢 Ramah Pemula</Text>
+                  <Text style={styles.badgeMudahText}>🟢 Mudah</Text>
                 </View>
               )}
-              <Text style={styles.plantCardName}>{plant.name}</Text>
+              <View style={styles.plantCardTextArea}>
+                <Text style={styles.plantCardName} numberOfLines={2}>{plant.name}</Text>
+                <Text style={styles.plantCardMethod} numberOfLines={1}>
+                  {plant.recommendedMethods.includes('hidroponik') && plant.recommendedMethods.includes('microgreen')
+                    ? '💧 Hidroponik  🌱 Microgreen'
+                    : plant.recommendedMethods.includes('hidroponik')
+                    ? '💧 Hidroponik'
+                    : '🌱 Microgreen'}
+                </Text>
+              </View>
             </TouchableOpacity>
           ))}
           {filteredPlants.length === 0 && (
@@ -292,27 +307,21 @@ export default function AddPlantScreen() {
           {errorName ? <Text style={styles.inlineErrorText}>{errorName}</Text> : null}
         </View>
 
+        {/* Metode Tanam — Read-only badge, dikunci dari tab galeri */}
         <View style={styles.inputGroup}>
-          <View style={styles.labelRow}>
-            <Text style={styles.inputLabel}>Metode tanam</Text>
-            <TouchableOpacity onPress={() => setShowInfo(true)} style={styles.infoIconBtn}>
-              <Ionicons name="information-circle-outline" size={18} color="#8A9A92" />
-            </TouchableOpacity>
+          <Text style={styles.inputLabel}>Metode tanam</Text>
+          <View style={styles.methodLockedBadge}>
+            <Ionicons
+              name={methodId === 'hidroponik' ? 'water' : 'leaf'}
+              size={18}
+              color={methodId === 'hidroponik' ? '#2B7FD4' : '#52B788'}
+            />
+            <Text style={[styles.methodLockedText, { color: methodId === 'hidroponik' ? '#2B7FD4' : '#52B788', flex: 1 }]}>
+              {methodId === 'hidroponik' ? '💧 Hidroponik' : '🌱 Microgreen'}
+            </Text>
+            <Ionicons name="lock-closed" size={13} color="#8A9A92" />
           </View>
-          <View style={styles.methodRow}>
-            <TouchableOpacity
-              style={[styles.methodPill, methodId === 'hidroponik' && styles.methodPillActive]}
-              onPress={() => setMethodId('hidroponik')}
-            >
-              <Text style={[styles.methodPillText, methodId === 'hidroponik' && styles.methodPillTextActive]}>Hidroponik</Text>
-            </TouchableOpacity>
-            <TouchableOpacity
-              style={[styles.methodPill, methodId === 'microgreen' && styles.methodPillActive]}
-              onPress={() => setMethodId('microgreen')}
-            >
-              <Text style={[styles.methodPillText, methodId === 'microgreen' && styles.methodPillTextActive]}>Microgreen</Text>
-            </TouchableOpacity>
-          </View>
+          <Text style={styles.methodLockedHint}>Metode ditentukan dari pilihan galeri</Text>
         </View>
 
         <View style={styles.inputGroup}>
@@ -482,10 +491,12 @@ const styles = StyleSheet.create({
   searchIcon: { position: 'absolute', right: 16 },
   galleryGrid: { flexDirection: 'row', flexWrap: 'wrap', paddingHorizontal: 16, justifyContent: 'space-between' },
   plantCard: { width: '46%', backgroundColor: '#FFFFFF', borderRadius: 24, padding: 12, marginBottom: 16, borderWidth: 1.5, borderColor: '#CADCD0', alignItems: 'center', marginHorizontal: '2%', shadowColor: '#587C71', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.05, shadowRadius: 8, elevation: 2 },
-  plantImage: { width: '100%', height: 100, borderRadius: 16, marginBottom: 12 },
-  plantCardName: { fontSize: 14, fontWeight: '600', color: '#334145', marginBottom: 4 },
-  badgeMudah: { position: 'absolute', top: 20, right: 20, backgroundColor: '#E8EFE3', paddingHorizontal: 8, paddingVertical: 4, borderRadius: 12, borderWidth: 1, borderColor: '#587C71' },
-  badgeMudahText: { fontSize: 10, color: '#587C71', fontWeight: '700' },
+  plantImage: { width: '100%', height: 100, borderRadius: 16, marginBottom: 8 },
+  plantCardTextArea: { width: '100%', alignItems: 'center' },
+  plantCardName: { fontSize: 14, fontWeight: '600', color: '#334145', marginBottom: 2, textAlign: 'center', flexShrink: 1, width: '100%' },
+  plantCardMethod: { fontSize: 10, color: '#8A9A92', textAlign: 'center', width: '100%', flexShrink: 1 },
+  badgeMudah: { position: 'absolute', top: 20, left: 8, backgroundColor: '#E8EFE3', paddingHorizontal: 6, paddingVertical: 3, borderRadius: 10, borderWidth: 1, borderColor: '#587C71' },
+  badgeMudahText: { fontSize: 9, color: '#587C71', fontWeight: '700' },
   headerCentered: { height: 56, justifyContent: 'center', alignItems: 'center' },
   backButtonAbsolute: { position: 'absolute', left: 20, top: 16, zIndex: 10 },
   headerTitle: { fontSize: 16, fontWeight: '600', color: '#334145' },
@@ -503,6 +514,28 @@ const styles = StyleSheet.create({
   methodPillActive: { borderColor: '#587C71', backgroundColor: '#E8EFE3', borderWidth: 2 },
   methodPillText: { color: '#8A9A92', fontSize: 14, fontWeight: '500' },
   methodPillTextActive: { color: '#587C71', fontWeight: '600' },
+  // Locked method badge styles
+  methodLockedBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    backgroundColor: '#F0F7FF',
+    borderWidth: 1.5,
+    borderColor: '#CADCD0',
+    borderRadius: 16,
+    paddingHorizontal: 16,
+    paddingVertical: 14,
+  },
+  methodLockedText: {
+    fontSize: 15,
+    fontWeight: '700',
+  },
+  methodLockedHint: {
+    fontSize: 11,
+    color: '#8A9A92',
+    marginTop: 6,
+    marginLeft: 4,
+  },
   submitButton: { backgroundColor: '#587C71', borderRadius: 24, paddingVertical: 16, alignItems: 'center', marginTop: 16 },
   submitButtonText: { color: '#FFFFFF', fontSize: 16, fontWeight: '700' },
   modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.2)', justifyContent: 'center', alignItems: 'center' },

@@ -1,13 +1,39 @@
-import React from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, SafeAreaView, Dimensions, Platform, ActivityIndicator } from 'react-native';
+import React, { useEffect } from 'react';
+import { View, Text, StyleSheet, TouchableOpacity, SafeAreaView, Dimensions, ActivityIndicator } from 'react-native';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
+import { supabase } from '../../lib/supabase';
 
 const { height } = Dimensions.get('window');
 
 export default function VerificationScreen() {
   const router = useRouter();
   const { email } = useLocalSearchParams<{ email: string }>();
+
+  useEffect(() => {
+    // ✅ Listener utama: deteksi SIGNED_IN event dari Supabase
+    // Ketika user klik link email → Supabase trigger event ini → redirect otomatis
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
+      if ((event === 'SIGNED_IN' || event === 'USER_UPDATED') && session) {
+        router.replace('/(tabs)/dashboard');
+      }
+    });
+
+    // ✅ Fallback polling: cek session setiap 3 detik
+    // Diperlukan karena di Android, deep link event kadang tidak terpicu
+    const interval = setInterval(async () => {
+      const { data: { session } } = await supabase.auth.getSession();
+      if (session?.user?.email_confirmed_at) {
+        clearInterval(interval);
+        router.replace('/(tabs)/dashboard');
+      }
+    }, 3000);
+
+    return () => {
+      subscription.unsubscribe();
+      clearInterval(interval);
+    };
+  }, []);
 
   return (
     <SafeAreaView style={styles.container}>
@@ -28,19 +54,19 @@ export default function VerificationScreen() {
           <Text style={styles.emailText}>{email}</Text>
           
           <Text style={styles.instruction}>
-            Silakan buka kotak masuk email Anda dan klik link konfirmasi untuk mengaktifkan akun Anda.
+            Silakan buka kotak masuk email Anda dan klik link konfirmasi. Aplikasi akan otomatis membawamu ke dashboard.
           </Text>
 
           <View style={styles.loadingContainer}>
             <ActivityIndicator size="large" color="#7FAFC9" />
-            <Text style={styles.loadingText}>Menunggu konfirmasi otomatis...</Text>
+            <Text style={styles.loadingText}>Menunggu konfirmasi...</Text>
           </View>
 
           <TouchableOpacity 
             style={styles.fallbackButton} 
             onPress={() => router.push('/login')} 
           >
-            <Text style={styles.fallbackButtonText}>Atau klik di sini untuk ke halaman Login</Text>
+            <Text style={styles.fallbackButtonText}>Sudah konfirmasi? Login di sini</Text>
           </TouchableOpacity>
         </View>
       </View>

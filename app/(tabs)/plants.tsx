@@ -44,12 +44,17 @@ export default function PlantsScreen() {
     return matchesSearch && p.recommendedMethods.includes(activeTab);
   });
 
-  const handleSelectPlant = (plant: PlantType) => {
+  const handleSelectPlant = (plant: PlantType, fromTab: 'semua' | 'hidroponik' | 'microgreen') => {
     setSelectedPlantType(plant);
     setStep(2);
-    setName(''); 
-    // Pre-select first valid recommended method
-    setMethodId(plant.recommendedMethods.includes('hidroponik') ? 'hidroponik' : 'microgreen');
+    setName('');
+    if (fromTab === 'hidroponik') {
+      setMethodId('hidroponik');
+    } else if (fromTab === 'microgreen') {
+      setMethodId('microgreen');
+    } else {
+      setMethodId(plant.recommendedMethods.includes('hidroponik') ? 'hidroponik' : 'microgreen');
+    }
   };
 
   const handleBackToGallery = () => {
@@ -117,10 +122,7 @@ export default function PlantsScreen() {
       setGeneralError('Silakan pilih jenis tanaman terlebih dahulu');
       hasError = true;
     }
-    if (!methodId) {
-      setGeneralError('Silakan pilih metode tanam');
-      hasError = true;
-    }
+    // methodId selalu di-set otomatis dari tab galeri
 
     // Validate date format
     const reg = /^\d{4}-\d{2}-\d{2}$/;
@@ -218,7 +220,7 @@ export default function PlantsScreen() {
             <TouchableOpacity 
               key={plant.id} 
               style={styles.plantCard}
-              onPress={() => handleSelectPlant(plant)}
+              onPress={() => handleSelectPlant(plant, activeTab)}
             >
               <Image 
                 source={{ uri: plant.image || 'https://images.unsplash.com/photo-1599388398495-2bd076fa4d5d?w=500' }} 
@@ -296,33 +298,21 @@ export default function PlantsScreen() {
           {errorName ? <Text style={styles.inlineErrorText}>{errorName}</Text> : null}
         </View>
 
+        {/* Metode Tanam — Read-only badge */}
         <View style={styles.inputGroup}>
-          <View style={styles.labelRow}>
-            <Text style={styles.inputLabel}>Metode tanam</Text>
-            <TouchableOpacity onPress={() => setShowInfo(true)} style={styles.infoIconBtn}>
-              <Ionicons name="information-circle-outline" size={18} color="#8A9A92" />
-            </TouchableOpacity>
+          <Text style={styles.inputLabel}>Metode tanam</Text>
+          <View style={styles.methodLockedBadge}>
+            <Ionicons
+              name={methodId === 'hidroponik' ? 'water' : 'leaf'}
+              size={18}
+              color={methodId === 'hidroponik' ? '#2B7FD4' : '#52B788'}
+            />
+            <Text style={[styles.methodLockedText, { color: methodId === 'hidroponik' ? '#2B7FD4' : '#52B788' }]}>
+              {methodId === 'hidroponik' ? '💧 Hidroponik' : '🌱 Microgreen'}
+            </Text>
+            <Ionicons name="lock-closed" size={13} color="#8A9A92" style={{ marginLeft: 'auto' }} />
           </View>
-          
-          <View style={styles.methodRow}>
-            <TouchableOpacity 
-              style={[styles.methodPill, methodId === 'hidroponik' && styles.methodPillActive]}
-              onPress={() => setMethodId('hidroponik')}
-            >
-              <Text style={[styles.methodPillText, methodId === 'hidroponik' && styles.methodPillTextActive]}>
-                Hidroponik
-              </Text>
-            </TouchableOpacity>
-            
-            <TouchableOpacity 
-              style={[styles.methodPill, methodId === 'microgreen' && styles.methodPillActive]}
-              onPress={() => setMethodId('microgreen')}
-            >
-              <Text style={[styles.methodPillText, methodId === 'microgreen' && styles.methodPillTextActive]}>
-                Microgreen
-              </Text>
-            </TouchableOpacity>
-          </View>
+          <Text style={styles.methodLockedHint}>Metode ditentukan dari pilihan galeri</Text>
         </View>
 
         <View style={styles.inputGroup}>
@@ -710,6 +700,29 @@ const styles = StyleSheet.create({
   // Guide Hint Style
   guideHint: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#E8EFE3', borderRadius: 12, paddingHorizontal: 14, paddingVertical: 10, marginBottom: 24, gap: 8 },
   guideHintText: { fontSize: 13, color: '#587C71', fontWeight: '600', flex: 1 },
+
+  // Locked method badge styles
+  methodLockedBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    backgroundColor: '#F0F7FF',
+    borderWidth: 1.5,
+    borderColor: '#CADCD0',
+    borderRadius: 16,
+    paddingHorizontal: 16,
+    paddingVertical: 14,
+  },
+  methodLockedText: {
+    fontSize: 15,
+    fontWeight: '700',
+  },
+  methodLockedHint: {
+    fontSize: 11,
+    color: '#8A9A92',
+    marginTop: 6,
+    marginLeft: 4,
+  },
 
   // Premium Calendar & Date Input Styles
   dateInputWrapper: {

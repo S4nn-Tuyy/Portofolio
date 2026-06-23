@@ -1,14 +1,50 @@
-import React, { useEffect, useRef } from 'react';
-import { View, Text, StyleSheet, Animated, Image, Dimensions, Easing } from 'react-native';
+import React, { useEffect, useRef, useState } from 'react';
+import {
+  View, Text, StyleSheet, Animated, Image, Dimensions,
+  Easing, Modal, TouchableOpacity, Platform,
+} from 'react-native';
 import { useRouter } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
 import { supabase } from '../lib/supabase';
 import { Ionicons } from '@expo/vector-icons';
+import * as Notifications from 'expo-notifications';
+import * as ImagePicker from 'expo-image-picker';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+
+const PERMISSIONS_ASKED_KEY = 'pasita_permissions_asked';
 
 const { width, height } = Dimensions.get('window');
 
+// ─── Permission Items Config ───────────────────────────────────────────────
+const PERMISSION_ITEMS = [
+  {
+    icon: 'notifications' as const,
+    color: '#F4A261',
+    bg: 'rgba(244, 162, 97, 0.15)',
+    title: 'Notifikasi',
+    desc: 'Terima pengingat perawatan tanaman, jadwal penyiraman, dan pembaruan status panen tepat waktu.',
+  },
+  {
+    icon: 'camera' as const,
+    color: '#52B788',
+    bg: 'rgba(82, 183, 136, 0.15)',
+    title: 'Kamera',
+    desc: 'Ambil foto tanaman kamu langsung dari kamera untuk analisis penyakit berbasis AI.',
+  },
+  {
+    icon: 'images' as const,
+    color: '#4361EE',
+    bg: 'rgba(67, 97, 238, 0.15)',
+    title: 'Galeri',
+    desc: 'Pilih foto dari galeri untuk diunggah dan dianalisis kondisi tanaman kamu.',
+  },
+];
+
 export default function Index() {
   const router = useRouter();
+  const [showPermModal, setShowPermModal] = useState(false);
+  const modalOpacity = useRef(new Animated.Value(0)).current;
+  const modalSlide = useRef(new Animated.Value(80)).current;
 
   // --- Stage 1: Water Drop Anim values ---
   const waterDropY = useRef(new Animated.Value(-250)).current;
@@ -236,17 +272,62 @@ export default function Index() {
         easing: Easing.inOut(Easing.ease),
         useNativeDriver: true,
       }).start(async () => {
-        const { data: { session } } = await supabase.auth.getSession();
-        if (session) {
-          router.replace('/(tabs)/dashboard');
+        // Check if this is first launch (permissions not asked yet)
+        const permissionsAsked = await AsyncStorage.getItem(PERMISSIONS_ASKED_KEY);
+        if (!permissionsAsked) {
+          // First launch — show permission modal
+          setShowPermModal(true);
+          Animated.parallel([
+            Animated.timing(modalOpacity, {
+              toValue: 1,
+              duration: 350,
+              useNativeDriver: true,
+            }),
+            Animated.spring(modalSlide, {
+              toValue: 0,
+              friction: 7,
+              tension: 40,
+              useNativeDriver: true,
+            }),
+          ]).start();
         } else {
-          router.replace('/landing');
+          // Already asked — go straight to auth check
+          await navigateToApp();
         }
       });
     }, 4700);
 
     return () => clearTimeout(timer);
   }, []);
+
+  const navigateToApp = async () => {
+    const { data: { session } } = await supabase.auth.getSession();
+    if (session) {
+      router.replace('/(tabs)/dashboard');
+    } else {
+      router.replace('/landing');
+    }
+  };
+
+  const handleGrantPermissions = async () => {
+    try {
+      // 1. Notifications
+      await Notifications.requestPermissionsAsync();
+
+      // 2. Camera
+      await ImagePicker.requestCameraPermissionsAsync();
+
+      // 3. Media Library / Gallery
+      await ImagePicker.requestMediaLibraryPermissionsAsync();
+    } catch (e) {
+      console.log('Permission request error:', e);
+    } finally {
+      // Mark that we've asked for permissions
+      await AsyncStorage.setItem(PERMISSIONS_ASKED_KEY, 'true');
+      setShowPermModal(false);
+      await navigateToApp();
+    }
+  };
 
   // Interpolate logo rotation for safety
   const logoRotationStr = logoRotate.interpolate({
@@ -368,6 +449,84 @@ export default function Index() {
           </View>
         </View>
       </LinearGradient>
+
+      {/* ── Permission Modal ── */}
+      <Modal
+        visible={showPermModal}
+        transparent
+        animationType="none"
+        statusBarTranslucent
+      >
+        <View style={styles.modalBackdrop}>
+          <Animated.View
+            style={[
+              styles.modalSheet,
+              {
+                opacity: modalOpacity,
+                transform: [{ translateY: modalSlide }],
+              },
+            ]}
+          >
+            {/* Handle bar */}
+            <View style={styles.modalHandle} />
+
+            {/* Header */}
+            <View style={styles.modalHeader}>
+              <View style={styles.modalIconCircle}>
+                <Ionicons name="shield-checkmark" size={28} color="#52B788" />
+              </View>
+              <Text style={styles.modalTitle}>Izin Aplikasi</Text>
+              <Text style={styles.modalSubtitle}>
+                PASITA membutuhkan beberapa izin agar semua fitur berjalan dengan optimal.
+              </Text>
+            </View>
+
+            {/* Permission Items */}
+            <View style={styles.permList}>
+              {PERMISSION_ITEMS.map((item) => (
+                <View key={item.title} style={styles.permRow}>
+                  <View style={[styles.permIconBox, { backgroundColor: item.bg }]}>
+                    <Ionicons name={item.icon} size={22} color={item.color} />
+                  </View>
+                  <View style={styles.permTextBox}>
+                    <Text style={styles.permTitle}>{item.title}</Text>
+                    <Text style={styles.permDesc}>{item.desc}</Text>
+                  </View>
+                </View>
+              ))}
+            </View>
+
+            {/* CTA Button */}
+            <TouchableOpacity
+              style={styles.grantBtn}
+              activeOpacity={0.85}
+              onPress={handleGrantPermissions}
+            >
+              <LinearGradient
+                colors={['#52B788', '#2D6A4F']}
+                start={{ x: 0, y: 0 }}
+                end={{ x: 1, y: 0 }}
+                style={styles.grantBtnGradient}
+              >
+                <Ionicons name="checkmark-circle" size={20} color="#fff" />
+                <Text style={styles.grantBtnText}>Izinkan Semua Akses</Text>
+              </LinearGradient>
+            </TouchableOpacity>
+
+            {/* Skip */}
+            <TouchableOpacity
+              style={styles.skipBtn}
+              onPress={async () => {
+                await AsyncStorage.setItem(PERMISSIONS_ASKED_KEY, 'true');
+                setShowPermModal(false);
+                await navigateToApp();
+              }}
+            >
+              <Text style={styles.skipText}>Lewati, tanya lagi nanti</Text>
+            </TouchableOpacity>
+          </Animated.View>
+        </View>
+      </Modal>
     </Animated.View>
   );
 }
@@ -420,7 +579,7 @@ const styles = StyleSheet.create({
     borderTopRightRadius: 100,
     borderBottomLeftRadius: 100,
     borderBottomRightRadius: 100,
-    transform: [{ rotate: '-45deg' }], // Creates drop teardrop shape
+    transform: [{ rotate: '-45deg' }],
     borderWidth: 1.5,
     borderColor: '#FFFFFF',
     shadowColor: '#3498DB',
@@ -506,4 +665,126 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     color: '#2F483A',
   },
+
+  // ── Permission Modal Styles ──────────────────────────────────────────
+  modalBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(10, 20, 14, 0.72)',
+    justifyContent: 'flex-end',
+  },
+  modalSheet: {
+    backgroundColor: '#FFFFFF',
+    borderTopLeftRadius: 28,
+    borderTopRightRadius: 28,
+    paddingHorizontal: 24,
+    paddingBottom: 36,
+    paddingTop: 12,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: -6 },
+    shadowOpacity: 0.15,
+    shadowRadius: 20,
+    elevation: 20,
+  },
+  modalHandle: {
+    width: 44,
+    height: 4,
+    backgroundColor: '#D1D5DB',
+    borderRadius: 2,
+    alignSelf: 'center',
+    marginBottom: 20,
+  },
+  modalHeader: {
+    alignItems: 'center',
+    marginBottom: 24,
+  },
+  modalIconCircle: {
+    width: 64,
+    height: 64,
+    borderRadius: 32,
+    backgroundColor: 'rgba(82, 183, 136, 0.12)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginBottom: 14,
+    borderWidth: 1.5,
+    borderColor: 'rgba(82, 183, 136, 0.3)',
+  },
+  modalTitle: {
+    fontSize: 22,
+    fontWeight: '800',
+    color: '#1A1D1E',
+    marginBottom: 8,
+    letterSpacing: 0.3,
+  },
+  modalSubtitle: {
+    fontSize: 13.5,
+    color: '#6B7280',
+    textAlign: 'center',
+    lineHeight: 20,
+    paddingHorizontal: 8,
+  },
+  permList: {
+    gap: 14,
+    marginBottom: 28,
+  },
+  permRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 14,
+  },
+  permIconBox: {
+    width: 48,
+    height: 48,
+    borderRadius: 14,
+    justifyContent: 'center',
+    alignItems: 'center',
+    flexShrink: 0,
+  },
+  permTextBox: {
+    flex: 1,
+    paddingTop: 2,
+  },
+  permTitle: {
+    fontSize: 15,
+    fontWeight: '700',
+    color: '#1A1D1E',
+    marginBottom: 3,
+  },
+  permDesc: {
+    fontSize: 12.5,
+    color: '#6B7280',
+    lineHeight: 18,
+  },
+  grantBtn: {
+    borderRadius: 16,
+    overflow: 'hidden',
+    marginBottom: 12,
+    shadowColor: '#2D6A4F',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.25,
+    shadowRadius: 8,
+    elevation: 6,
+  },
+  grantBtnGradient: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    paddingVertical: 16,
+  },
+  grantBtnText: {
+    fontSize: 16,
+    fontWeight: '700',
+    color: '#FFFFFF',
+    letterSpacing: 0.3,
+  },
+  skipBtn: {
+    alignItems: 'center',
+    paddingVertical: 8,
+  },
+  skipText: {
+    fontSize: 13,
+    color: '#9CA3AF',
+    fontWeight: '500',
+  },
 });
+

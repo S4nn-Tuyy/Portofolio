@@ -1,7 +1,8 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity, RefreshControl, SafeAreaView, Dimensions, Platform, Animated, Image, Alert } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, TouchableOpacity, RefreshControl, SafeAreaView, Dimensions, Platform, Animated, Alert } from 'react-native';
 import { useRouter } from 'expo-router';
 import { usePlants } from '../../context/PlantContext';
+import { useAuth } from '../../context/AuthContext';
 import { generateReminders } from '../../utils/plantHelpers';
 import { PLANT_TYPES } from '../../constants/hydroponics';
 import { Ionicons } from '@expo/vector-icons';
@@ -39,11 +40,16 @@ const HYDROPONIC_INSIGHTS = [
 
 export default function Dashboard() {
   const { plants, loading, completedReminders } = usePlants();
+  const { user } = useAuth();
   const router = useRouter();
   const [refreshing, setRefreshing] = useState(false);
   const [activeSlide, setActiveSlide] = useState(0);
   const [insightIndex, setInsightIndex] = useState(0);
   const pulseAnim = useRef(new Animated.Value(1)).current;
+
+  // Ambil inisial dari email user
+  const userInitial = user?.email?.[0]?.toUpperCase() || '?';
+  const userEmail = user?.email || '';
 
   const requestPermissions = async () => {
     const { status: existingStatus } = await Notifications.getPermissionsAsync();
@@ -157,13 +163,18 @@ export default function Dashboard() {
   const renderHeader = () => (
     <View style={styles.headerContainer}>
       <View style={styles.profileSection}>
-        <Image 
-          source={{ uri: 'https://ui-avatars.com/api/?name=User&background=587C71&color=fff&size=128' }} 
-          style={styles.profilePic} 
-        />
+        {/* Avatar berbasis inisial — tidak perlu network request */}
+        <TouchableOpacity
+          style={styles.avatarCircle}
+          onPress={() => router.push('/(tabs)/profile')}
+        >
+          <Text style={styles.avatarInitial}>{userInitial}</Text>
+        </TouchableOpacity>
         <View>
-          <Text style={styles.greetingSubText}>Halo, selamat bergabung! 👋</Text>
-          <Text style={styles.greetingMainText}>Petani Modern</Text>
+          <Text style={styles.greetingSubText}>Halo, Petani Modern! 👋</Text>
+          <Text style={styles.greetingMainText} numberOfLines={1}>
+            {userEmail.split('@')[0] || 'Selamat datang'}
+          </Text>
         </View>
       </View>
       <View style={{ flexDirection: 'row', gap: 10 }}>
@@ -251,9 +262,12 @@ export default function Dashboard() {
           const diffDays = Math.max(0, Math.floor(diffTime / (1000 * 60 * 60 * 24)));
           const dateStr = `${plantingDate.getDate().toString().padStart(2, '0')}.${(plantingDate.getMonth() + 1).toString().padStart(2, '0')}.${plantingDate.getFullYear()}`;
           
-          // Estimate harvest based on plant type
+          // Estimate harvest based on plant type & method
+          // Microgreen punya durasi berbeda per tanaman (lebih cepat dari hidroponik)
           const plantDef = PLANT_TYPES.find(p => p.id === plant.typeId);
-          const totalGrowthDays = plantDef ? plantDef.growthDays : 30;
+          const totalGrowthDays = plant.methodId === 'microgreen'
+            ? (plantDef?.microgreenDays ?? 14)
+            : (plantDef?.growthDays ?? 30);
           const daysToHarvest = Math.max(0, totalGrowthDays - diffDays);
 
           return (
@@ -476,12 +490,20 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 12,
   },
-  profilePic: {
+  avatarCircle: {
     width: 48,
     height: 48,
     borderRadius: 24,
+    backgroundColor: '#334145',
+    justifyContent: 'center',
+    alignItems: 'center',
     borderWidth: 2,
     borderColor: '#E8EFE3',
+  },
+  avatarInitial: {
+    fontSize: 18,
+    fontWeight: '800',
+    color: '#FFFFFF',
   },
   greetingSubText: {
     fontSize: 13,

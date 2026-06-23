@@ -39,6 +39,10 @@ export default function RegisterScreen() {
       const { error: signUpError } = await supabase.auth.signUp({
         email,
         password,
+        options: {
+          // ✅ Redirect ke deep link app setelah konfirmasi email
+          emailRedirectTo: 'pasita://',
+        },
       });
 
       if (signUpError) {

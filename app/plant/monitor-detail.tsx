@@ -7,6 +7,53 @@ import { generateReminders } from '../../utils/plantHelpers';
 import { PLANT_TYPES, HYDROPONIC_METHODS } from '../../constants/hydroponics';
 import { useRouter, useLocalSearchParams, Stack } from 'expo-router';
 
+// ── Progress Ring: Segmented (60 rounded segments, no clipping issues) ─────────
+function ProgressRing({ progress, color, size = 220, thickness = 18 }: {
+  progress: number;
+  color: string;
+  size?: number;
+  thickness?: number;
+}) {
+  const p = Math.max(0, Math.min(100, progress));
+  const halfSize = size / 2;
+  const degrees = (p / 100) * 360;
+
+  const SEGMENTS = 60;
+  const segDeg = 360 / SEGMENTS;
+  const capRadius = halfSize - thickness / 2;
+  const segW = 7;   // lebar tiap segmen (px)
+  const segH = thickness; // tinggi tiap segmen = ketebalan ring
+
+  return (
+    <View style={{ width: size, height: size }}>
+      {Array.from({ length: SEGMENTS }, (_, i) => {
+        const angleDeg = i * segDeg - 90; // mulai dari atas (12 o'clock)
+        const angleRad = angleDeg * (Math.PI / 180);
+        const cx = halfSize + capRadius * Math.cos(angleRad);
+        const cy = halfSize + capRadius * Math.sin(angleRad);
+        const isActive = i * segDeg < degrees;
+
+        return (
+          <View
+            key={i}
+            style={{
+              position: 'absolute',
+              width: segW,
+              height: segH,
+              borderRadius: segW / 2,
+              backgroundColor: isActive ? color : '#E1EBE5',
+              left: cx - segW / 2,
+              top: cy - segH / 2,
+              transform: [{ rotate: `${angleDeg + 90}deg` }],
+            }}
+          />
+        );
+      })}
+    </View>
+  );
+}
+
+
 const { width } = Dimensions.get('window');
 
 export default function MonitorDetailScreen() {
@@ -68,7 +115,10 @@ export default function MonitorDetailScreen() {
   const t2 = new Date(today.getFullYear(), today.getMonth(), today.getDate()).getTime();
   const diffDays = Math.max(0, Math.floor((t2 - t1) / (1000 * 60 * 60 * 24)));
   
-  const totalGrowthDays = plantType?.growthDays || 30;
+  // Microgreen punya durasi berbeda per tanaman (lebih cepat dari hidroponik)
+  const totalGrowthDays = currentPlant.methodId === 'microgreen'
+    ? (plantType?.microgreenDays ?? 14)
+    : (plantType?.growthDays ?? 30);
 
   // Growth Simulator State
   const [simulatedAge, setSimulatedAge] = useState(diffDays);
@@ -177,16 +227,24 @@ export default function MonitorDetailScreen() {
           </View>
         </View>
 
-        {/* Circular Progress (Animasi & Interaktif) */}
+        {/* Circular Progress — Real percentage ring */}
         <View style={styles.circleContainer}>
-          <View style={[styles.outerRing, { borderRightColor: currentPhaseColor, borderTopColor: currentPhaseColor }]}>
-            <View style={styles.innerContent}>
+          <View style={{ position: 'relative', alignItems: 'center', justifyContent: 'center' }}>
+            <ProgressRing
+              progress={isHarvested ? 100 : simulatedProgress}
+              color={currentPhaseColor}
+              size={220}
+              thickness={20}
+            />
+            {/* Center content overlay */}
+            <View style={[StyleSheet.absoluteFill, { alignItems: 'center', justifyContent: 'center' }]}>
               <Animated.Text style={[styles.phaseIcon, { transform: [{ scale: pulseAnim }] }]}>
                 {phaseIcon}
               </Animated.Text>
-              {/* Glowing Interactive Progress Badge inside circle */}
               <View style={[styles.circleProgressBadge, { backgroundColor: currentPhaseColor }]}>
-                <Text style={styles.circleProgressBadgeText}>{simulatedProgress}%</Text>
+                <Text style={styles.circleProgressBadgeText}>
+                  {isHarvested ? '100' : simulatedProgress}%
+                </Text>
               </View>
             </View>
           </View>
@@ -621,16 +679,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     marginBottom: 48,
-  },
-  outerRing: {
-    width: 220,
-    height: 220,
-    borderRadius: 110,
-    borderWidth: 32,
-    borderColor: '#E1EBE5',
-    justifyContent: 'center',
-    alignItems: 'center',
-    transform: [{ rotate: '45deg' }],
   },
   innerContent: {
     transform: [{ rotate: '-45deg' }],

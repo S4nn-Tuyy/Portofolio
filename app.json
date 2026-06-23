@@ -7,18 +7,57 @@
     "scheme": "pasita",
     "userInterfaceStyle": "dark",
     "newArchEnabled": true,
+    "icon": "./app/pasita_logo.png",
+    "splash": {
+      "image": "./app/pasita_logo.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#1E3A2F"
+    },
     "ios": {
-      "supportsTablet": true
+      "supportsTablet": true,
+      "icon": "./app/pasita_logo.png"
     },
     "android": {
       "edgeToEdgeEnabled": true,
-      "package": "com.pasitaw.pasita"
+      "package": "com.pasitaw.pasita",
+      "adaptiveIcon": {
+        "foregroundImage": "./app/pasita_logo.png",
+        "backgroundColor": "#1E3A2F"
+      },
+      "intentFilters": [
+        {
+          "action": "VIEW",
+          "autoVerify": true,
+          "data": [
+            {
+              "scheme": "pasita"
+            }
+          ],
+          "category": ["BROWSABLE", "DEFAULT"]
+        }
+      ]
     },
     "web": {
       "output": "single"
     },
     "plugins": [
-      "expo-router"
+      "expo-router",
+      [
+        "expo-notifications",
+        {
+          "icon": "./app/pasita_logo.png",
+          "color": "#2D6A4F",
+          "defaultChannel": "default",
+          "iosDisplayInForeground": true
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Aplikasi PASITA membutuhkan akses galeri foto Anda untuk mengunggah kondisi atau hasil panen tanaman.",
+          "cameraPermission": "Aplikasi PASITA membutuhkan akses kamera Anda untuk mengambil foto daun tanaman."
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true,

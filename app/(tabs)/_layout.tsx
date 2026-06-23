@@ -94,8 +94,16 @@ export default function TabLayout() {
           headerShown: false,
           title: 'Panduan',
           tabBarIcon: ({ focused }) => (
-            <TabIcon icon="📚" label="Panduan" focused={focused} />
+            <TabIcon icon="📖" label="Panduan" focused={focused} />
           ),
+        }}
+      />
+      <Tabs.Screen
+        name="profile"
+        options={{
+          href: null, // Akses via avatar di pojok kiri atas dashboard
+          headerShown: false,
+          title: 'Profil',
         }}
       />
     </Tabs>

@@ -5,7 +5,8 @@ export interface PlantType {
   name: string;
   icon: string;
   difficulty?: 'Mudah' | 'Sedang' | 'Sulit';
-  growthDays: number; // total hari sampai panen
+  growthDays: number; // total hari sampai panen (hidroponik)
+  microgreenDays?: number; // total hari sampai panen khusus metode microgreen
   phases: {
     name: string;
     startDay: number;
@@ -28,6 +29,7 @@ export const PLANT_TYPES: PlantType[] = [
     icon: '🥬',
     difficulty: 'Sedang',
     growthDays: 45,
+    microgreenDays: 12, // Selada microgreen: 10–14 hari
     phases: [
       { name: 'Semai', startDay: 0, endDay: 7, color: '#A8E6CF' },
       { name: 'Vegetatif', startDay: 8, endDay: 30, color: '#4CAF50' },
@@ -48,6 +50,7 @@ export const PLANT_TYPES: PlantType[] = [
     icon: '🌿',
     difficulty: 'Mudah',
     growthDays: 30,
+    microgreenDays: 8, // Kangkung microgreen: 7–10 hari (tercepat)
     phases: [
       { name: 'Semai', startDay: 0, endDay: 5, color: '#A8E6CF' },
       { name: 'Vegetatif', startDay: 6, endDay: 20, color: '#4CAF50' },
@@ -67,6 +70,7 @@ export const PLANT_TYPES: PlantType[] = [
     icon: '🌱',
     difficulty: 'Mudah',
     growthDays: 35,
+    microgreenDays: 10, // Bayam microgreen: 8–12 hari
     phases: [
       { name: 'Semai', startDay: 0, endDay: 7, color: '#A8E6CF' },
       { name: 'Vegetatif', startDay: 8, endDay: 25, color: '#4CAF50' },
@@ -132,6 +136,7 @@ export const PLANT_TYPES: PlantType[] = [
     icon: '🥗',
     difficulty: 'Mudah',
     growthDays: 40,
+    microgreenDays: 12, // Pak Choy microgreen: 10–14 hari
     phases: [
       { name: 'Semai', startDay: 0, endDay: 7, color: '#A8E6CF' },
       { name: 'Vegetatif', startDay: 8, endDay: 30, color: '#4CAF50' },

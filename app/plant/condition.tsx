@@ -1,10 +1,10 @@
 import React, { useState } from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity, TextInput, Alert, ActivityIndicator, Image, Platform } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, TouchableOpacity, TextInput, Alert, ActivityIndicator, Image, Platform, Modal } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import * as ImagePicker from 'expo-image-picker';
 import { usePlants } from '../../context/PlantContext';
 import { COLORS, LEAF_CONDITIONS, GENERAL_CONDITIONS } from '../../constants/hydroponics';
-import { simulateAIAnalysis, determineStatus, analyzeLeafImage, AIAnalysisResult } from '../../utils/plantHelpers';
+import { simulateAIAnalysis, determineStatus, analyzeLeafImage, uploadImageToSupabase, AIAnalysisResult } from '../../utils/plantHelpers';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -21,9 +21,15 @@ export default function ConditionScreen() {
   
   // AI State
   const [imageUri, setImageUri] = useState<string | null>(null);
+  const [base64ForUpload, setBase64ForUpload] = useState<string | null>(null);
   const [isAnalyzing, setIsAnalyzing] = useState(false);
   const [aiResult, setAiResult] = useState<AIAnalysisResult | null>(null);
   const [isSaving, setIsSaving] = useState(false);
+
+  // Mismatch state: tanaman di foto ≠ tanaman yang dipantau
+  const [plantMismatchModal, setPlantMismatchModal] = useState(false);
+  const [plantMismatchMessage, setPlantMismatchMessage] = useState('');
+  const [hasMismatch, setHasMismatch] = useState(false);
 
   if (!plant) {
     return (
@@ -35,50 +41,110 @@ export default function ConditionScreen() {
 
   const handleScanLeaf = async () => {
     try {
+      // Minta izin akses galeri
       const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
       if (status !== 'granted') {
-        Alert.alert('Izin Ditolak', 'Maaf, kami butuh izin akses galeri untuk menganalisis daun.');
+        Alert.alert(
+          'Izin Ditolak',
+          'Maaf, kami butuh izin akses galeri untuk menganalisis daun. Aktifkan di Pengaturan > Aplikasi > PASITA > Izin.'
+        );
         return;
       }
 
+      // Buka galeri — gunakan base64:true (cara native yang benar di React Native)
       const result = await ImagePicker.launchImageLibraryAsync({
-        mediaTypes: ImagePicker.MediaTypeOptions.Images,
+        mediaTypes: ['images'] as any,
         allowsEditing: true,
         aspect: [4, 3],
-        quality: 0.8,
+        quality: 0.6,
         base64: true,
       });
 
-      if (!result.canceled && result.assets[0].uri) {
-        setImageUri(result.assets[0].uri);
-        setIsAnalyzing(true);
-        setAiResult(null);
+      if (result.canceled || !result.assets?.[0]?.uri) return;
 
-        // Analisis AI Gemini
-        const analysisResult = await analyzeLeafImage(result.assets[0].uri, result.assets[0].base64, plant.name);
-        
-        setIsAnalyzing(false);
-        setAiResult(analysisResult.analysis);
-        
-        // Auto-fill form
-        setLeafColor(analysisResult.leafColorId);
-        setGeneralCondition(analysisResult.generalConditionId);
-      }
-    } catch (error) {
-      console.error(error);
+      const pickedUri = result.assets[0].uri;
+      const base64Data = result.assets[0].base64 ?? null;
+
+      setImageUri(pickedUri);
+      setBase64ForUpload(base64Data); // ✅ Simpan base64 untuk upload nanti
+      setIsAnalyzing(true);
+      setAiResult(null);
+      setHasMismatch(false);
+
+      // Analisis AI Gemini (ada fallback internal jika base64 null atau Gemini gagal)
+      const analysisResult = await analyzeLeafImage(pickedUri, base64Data, plant.name);
+
       setIsAnalyzing(false);
-      Alert.alert('Error', 'Gagal memuat gambar');
+      setAiResult(analysisResult.analysis);
+
+      // Auto-fill form
+      if (analysisResult.leafColorId) setLeafColor(analysisResult.leafColorId);
+      if (analysisResult.generalConditionId) setGeneralCondition(analysisResult.generalConditionId);
+
+      // ── Validasi jenis tanaman ──────────────────────────────────────
+      // Hanya validasi jika AI berhasil mendeteksi jenis tanaman (bukan null)
+      const detectedId = analysisResult.analysis.detectedPlantId;
+      if (detectedId && detectedId !== plant.typeId) {
+        // Cari nama tanaman yang terdeteksi
+        const { PLANT_TYPES } = require('../../constants/hydroponics');
+        const detectedPlant = PLANT_TYPES.find((p: any) => p.id === detectedId);
+        const detectedName = detectedPlant?.name || detectedId;
+        const expectedName = plant.name;
+
+        setHasMismatch(true);
+        setPlantMismatchMessage(
+          `AI mendeteksi tanaman di foto adalah "${detectedName}", bukan "${expectedName}" yang sedang kamu pantau.\n\nHarap unggah foto yang sesuai dengan tanaman yang dipantau agar hasil analisis akurat.`
+        );
+        setPlantMismatchModal(true);
+      }
+      // ────────────────────────────────────────────────────────────────
+
+    } catch (error: any) {
+      console.error('handleScanLeaf error:', error);
+      setIsAnalyzing(false);
+      Alert.alert(
+        'Gagal Memuat Gambar',
+        'Terjadi kesalahan saat membuka galeri. Pastikan izin galeri sudah diberikan dan coba lagi.'
+      );
     }
   };
+
 
   const handleSave = async () => {
     if (!leafColor) { Alert.alert('Error', 'Pilih warna daun'); return; }
     if (!generalCondition) { Alert.alert('Error', 'Pilih kondisi umum'); return; }
 
+    // Blokir simpan jika ada mismatch tanaman dari foto AI
+    if (hasMismatch) {
+      setPlantMismatchModal(true);
+      return;
+    }
+
     try {
       setIsSaving(true);
       const aiAnalysis = aiResult || simulateAIAnalysis(leafColor, generalCondition);
       const newStatus = determineStatus(leafColor, generalCondition);
+
+      // Upload gambar ke Supabase Storage
+      // ✅ Fallback: jika upload gagal, tetap simpan URI lokal agar galeri tidak kosong
+      let finalPhotoUri: string | undefined = undefined;
+      if (imageUri) {
+        try {
+          const uploadedUrl = await uploadImageToSupabase(imageUri, 'plant-photos', base64ForUpload);
+          if (uploadedUrl) {
+            finalPhotoUri = uploadedUrl; // URL permanen Supabase
+            console.log('✅ Foto tersimpan ke Supabase:', uploadedUrl);
+          } else {
+            // Upload gagal — gunakan local URI sebagai fallback
+            finalPhotoUri = imageUri;
+            console.warn('⚠️ Upload gagal, menggunakan URI lokal sebagai fallback');
+          }
+        } catch (uploadErr) {
+          // Jika error saat upload, tetap pakai local URI
+          finalPhotoUri = imageUri;
+          console.error('❌ Upload error, fallback ke local URI:', uploadErr);
+        }
+      }
 
       await addCondition(plantId!, {
         height: height ? parseFloat(height) : undefined,
@@ -86,30 +152,21 @@ export default function ConditionScreen() {
         generalCondition,
         notes,
         aiAnalysis,
-        photoUri: imageUri || undefined,
+        photoUri: finalPhotoUri,
       });
       await updatePlant(plantId!, { status: newStatus });
 
-      if (Platform.OS === 'web') {
-        alert(`✅ Data Tersimpan\n\nStatus tanaman: ${newStatus.toUpperCase()}\n\n${aiAnalysis.condition}`);
-        router.back();
-      } else {
-        Alert.alert(
-          '✅ Data Tersimpan',
-          `Status tanaman: ${newStatus.toUpperCase()}\n\n${aiAnalysis.condition}`,
-          [{ text: 'OK', onPress: () => router.back() }]
-        );
-      }
+      Alert.alert(
+        '✅ Data Tersimpan',
+        `Status tanaman: ${newStatus.toUpperCase()}\n\n${aiAnalysis.condition}`,
+        [{ text: 'OK', onPress: () => router.back() }]
+      );
     } catch (error) {
       console.error('Error saving condition:', error);
-      if (Platform.OS === 'web') {
-        alert('Gagal Menyimpan ⚠️\n\nTerjadi kesalahan koneksi saat menyimpan data ke database. Silakan coba lagi.');
-      } else {
-        Alert.alert(
-          'Gagal Menyimpan ⚠️',
-          'Terjadi kesalahan koneksi saat menyimpan data ke database. Silakan coba lagi.'
-        );
-      }
+      Alert.alert(
+        'Gagal Menyimpan ⚠️',
+        'Terjadi kesalahan koneksi saat menyimpan data ke database. Silakan coba lagi.'
+      );
     } finally {
       setIsSaving(false);
     }
@@ -261,19 +318,61 @@ export default function ConditionScreen() {
         />
 
         <TouchableOpacity 
-          style={[styles.submitBtn, isSaving && { opacity: 0.7 }]} 
-          onPress={handleSave}
+          style={[styles.submitBtn, (isSaving || hasMismatch) && { opacity: 0.6 }]} 
+          onPress={hasMismatch ? () => setPlantMismatchModal(true) : handleSave}
           disabled={isSaving}
         >
           {isSaving ? (
             <ActivityIndicator size="small" color="#FFFFFF" />
           ) : (
-            <Text style={styles.submitBtnText}>Simpan Hasil</Text>
+            <Text style={styles.submitBtnText}>
+              {hasMismatch ? '⚠️ Foto Tidak Sesuai' : 'Simpan Hasil'}
+            </Text>
           )}
         </TouchableOpacity>
 
         <View style={{ height: 60 }} />
       </ScrollView>
+
+      {/* Modal: Peringatan Tanaman Tidak Sesuai */}
+      <Modal
+        visible={plantMismatchModal}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setPlantMismatchModal(false)}
+      >
+        <View style={styles.mismatchOverlay}>
+          <View style={styles.mismatchModal}>
+            <View style={styles.mismatchIconWrap}>
+              <Text style={styles.mismatchIcon}>⚠️</Text>
+            </View>
+            <Text style={styles.mismatchTitle}>Tanaman Tidak Sesuai</Text>
+            <Text style={styles.mismatchBody}>{plantMismatchMessage}</Text>
+            <TouchableOpacity
+              style={styles.mismatchBtnRetake}
+              onPress={() => {
+                setPlantMismatchModal(false);
+                setImageUri(null);
+                setAiResult(null);
+                setLeafColor('');
+                setGeneralCondition('');
+                setHasMismatch(false);
+              }}
+              activeOpacity={0.8}
+            >
+              <Text style={styles.mismatchBtnRetakeText}>📷 Ganti Foto</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={styles.mismatchBtnDismiss}
+              onPress={() => setPlantMismatchModal(false)}
+              activeOpacity={0.7}
+            >
+              <Text style={styles.mismatchBtnDismissText}>Tutup</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
+
     </SafeAreaView>
   );
 }
@@ -517,5 +616,79 @@ const styles = StyleSheet.create({
     fontSize: 11,
     color: '#6A7B73',
     lineHeight: 16,
+  },
+
+  // Mismatch Modal Styles
+  mismatchOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.5)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: 32,
+  },
+  mismatchModal: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 28,
+    padding: 28,
+    width: '100%',
+    alignItems: 'center',
+    borderWidth: 1.5,
+    borderColor: '#FFD0A0',
+    shadowColor: '#C86400',
+    shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.15,
+    shadowRadius: 20,
+    elevation: 12,
+  },
+  mismatchIconWrap: {
+    width: 72,
+    height: 72,
+    borderRadius: 36,
+    backgroundColor: '#FFF3E0',
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginBottom: 16,
+  },
+  mismatchIcon: {
+    fontSize: 36,
+  },
+  mismatchTitle: {
+    fontSize: 18,
+    fontWeight: '800',
+    color: '#C86400',
+    marginBottom: 12,
+    textAlign: 'center',
+  },
+  mismatchBody: {
+    fontSize: 13,
+    color: '#334145',
+    textAlign: 'center',
+    lineHeight: 20,
+    marginBottom: 24,
+  },
+  mismatchBtnRetake: {
+    backgroundColor: '#587C71',
+    borderRadius: 20,
+    paddingVertical: 14,
+    paddingHorizontal: 32,
+    width: '100%',
+    alignItems: 'center',
+    marginBottom: 10,
+  },
+  mismatchBtnRetakeText: {
+    color: '#FFFFFF',
+    fontSize: 15,
+    fontWeight: '700',
+  },
+  mismatchBtnDismiss: {
+    paddingVertical: 10,
+    paddingHorizontal: 24,
+    width: '100%',
+    alignItems: 'center',
+  },
+  mismatchBtnDismissText: {
+    color: '#8A9A92',
+    fontSize: 14,
+    fontWeight: '500',
   },
 });
